@@ -17,6 +17,20 @@ export const seedArtifacts: ArtifactRecord[] = [
     draft: false,
   },
   {
+    id: '002',
+    service: 2,
+    kind: 'offering',
+    type: 'object',
+    title: 'quiet hour',
+    image: '/objects/002/quiet-hour-site.jpg',
+    alt: 'a pale window and the shadow of leaves, moving slowly',
+    status: 'auto',
+    tool: 'quiet-hour',
+    description:
+      'a slow hour for a sunday afternoon.\n\n33 slow selected tracks. put it on, open a window, let the room go quiet.',
+    draft: false,
+  },
+  {
     id: 'melting-dot',
     service: 2,
     kind: 'keeping',

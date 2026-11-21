@@ -4,17 +4,28 @@ import { DEFAULT_SETTINGS } from '@/config/site';
 import { seedArtifacts } from '@/content/artifacts';
 import { manifesto } from '@/content/manifesto';
 import { statements } from '@/content/statements';
-import { KINDS, type SiteData } from '@/content/types';
+import { KINDS, type ArtifactRecord, type SiteData } from '@/content/types';
 import { MINUTE } from './schedule';
 import { readJson, writeJson } from './store';
 
 export const SITE_TAG = 'site';
 const SITE_KEY = 'site.json';
 
+/** A saved catalog keeps the keeper's edits. Published seed objects that are not in it yet are added. */
+function catalog(stored: ArtifactRecord[] | undefined): ArtifactRecord[] {
+  if (!stored?.length) return seedArtifacts;
+  const ids = new Set(stored.map((artifact) => artifact.id));
+  const publishedServices = new Set(stored.filter((artifact) => !artifact.draft).map((artifact) => artifact.service));
+  const missing = seedArtifacts.filter(
+    (artifact) => !artifact.draft && !ids.has(artifact.id) && !publishedServices.has(artifact.service),
+  );
+  return [...stored, ...missing];
+}
+
 function normalize(data: SiteData | null): SiteData {
   return {
     settings: { ...DEFAULT_SETTINGS, ...data?.settings },
-    artifacts: [...(data?.artifacts ?? seedArtifacts)].sort(
+    artifacts: catalog(data?.artifacts).sort(
       (a, b) => a.service - b.service || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind),
     ),
   };

@@ -4,6 +4,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { Footer } from '@/components/Footer';
 import { Header } from '@/components/Header';
+import { Silence } from '@/components/Sound';
 import { JsonLd } from '@/components/JsonLd';
 import { ObjectDetail } from '@/components/ObjectDetail';
 import { ObjectWaiting } from '@/components/ObjectWaiting';
@@ -13,6 +14,7 @@ import type { ArtifactRecord } from '@/content/types';
 import { objectPath, resolveArtifact, serviceLine } from '@/lib/artifact';
 import { getSiteData } from '@/lib/data';
 import { pad3 } from '@/lib/format';
+import { QUIET_HOUR_ID, QUIET_HOUR_OG } from '@/lib/quiet-hour';
 import { creativeWorkLd } from '@/lib/structured-data';
 
 type Props = { params: Promise<{ number: string }> };
@@ -72,9 +74,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const description = waiting ? waitingDescription(published) : openDescription(published);
   const images = waiting
     ? [SHARED_OG]
-    : published.image
-      ? [{ url: published.image, width: 600, height: 1300, alt: published.alt }]
-      : [SHARED_OG];
+    : published.id === QUIET_HOUR_ID
+      ? [{ url: QUIET_HOUR_OG, width: 1200, height: 630, alt: published.alt }]
+      : published.image
+        ? [{ url: published.image, width: 600, height: 1300, alt: published.alt }]
+        : [SHARED_OG];
 
   return {
     title: { absolute: title },
@@ -122,6 +126,7 @@ export default async function ObjectNumberPage({ params }: Props) {
   if (!published) notFound();
   return (
     <>
+      {published.id === QUIET_HOUR_ID ? <Silence /> : null}
       <Header home={false} />
       <main className="mx-auto flex max-w-content flex-col gap-10 px-6 pt-6 pb-[120px] max-md:gap-4 max-md:pt-4">
         <Link href="/#objects" className="self-start py-3 text-meta text-muted">

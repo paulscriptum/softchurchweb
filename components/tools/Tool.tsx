@@ -2,13 +2,20 @@
 
 import type { ReactNode } from 'react';
 import type { ToolId } from '@/content/types';
+import { QuietHour } from '../QuietHour';
 import { Godrays } from './Godrays';
 
-const tools = {
-  godrays: Godrays,
-} satisfies Record<ToolId, unknown>;
-
-export function Tool({ id, title, intro }: { id: ToolId; title: string; intro: ReactNode }) {
-  const Component = tools[id];
-  return <Component title={title} intro={intro} />;
+export function Tool({
+  id,
+  title,
+  intro,
+  now = 0,
+}: {
+  id: ToolId;
+  title: string;
+  intro: ReactNode;
+  now?: number;
+}) {
+  if (id === 'quiet-hour') return <QuietHour title={title} intro={intro} now={now} />;
+  return <Godrays title={title} intro={intro} />;
 }

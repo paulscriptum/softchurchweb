@@ -80,6 +80,7 @@ function writePreference(on: boolean) {
 
 const SoundContext = createContext<{
   on: boolean;
+  silenced: boolean;
   toggle: () => void;
   setSilenced: (silenced: boolean) => void;
 } | null>(null);
@@ -178,7 +179,7 @@ export function SoundProvider({ children }: { children: ReactNode }) {
   const src = `https://w.soundcloud.com/player/?url=${encodeURIComponent(TRACK_URL)}&auto_play=false&visual=false&show_artwork=false&buying=false&sharing=false&download=false&show_comments=false&show_playcount=false&show_user=false`;
 
   return (
-    <SoundContext.Provider value={{ on, toggle, setSilenced }}>
+    <SoundContext.Provider value={{ on, silenced, toggle, setSilenced }}>
       {children}
       {mounted && (
         <iframe
@@ -209,13 +210,14 @@ export function Silence() {
 export function SoundToggle() {
   const sound = useContext(SoundContext);
   if (!sound) return null;
+  const audible = sound.on && !sound.silenced;
   return (
     <button
       type="button"
       data-sound-toggle
       onClick={sound.toggle}
-      aria-pressed={sound.on}
-      className={`min-h-11 cursor-pointer py-3 hover:opacity-60 ${sound.on ? '' : 'text-muted line-through'}`}
+      aria-pressed={audible}
+      className={`min-h-11 cursor-pointer py-3 hover:opacity-60 ${audible ? '' : 'text-muted line-through'}`}
     >
       sound
     </button>

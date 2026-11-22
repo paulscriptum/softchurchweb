@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { connection } from 'next/server';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { Footer } from '@/components/Footer';
@@ -15,6 +16,7 @@ import { objectPath, resolveArtifact, serviceLine } from '@/lib/artifact';
 import { getSiteData } from '@/lib/data';
 import { pad3 } from '@/lib/format';
 import { QUIET_HOUR_ID, QUIET_HOUR_OG } from '@/lib/quiet-hour';
+import { MINUTE } from '@/lib/schedule';
 import { creativeWorkLd } from '@/lib/structured-data';
 
 type Props = { params: Promise<{ number: string }> };
@@ -28,6 +30,16 @@ const SHARED_OG = {
 
 function canonicalUrl(record: Pick<ArtifactRecord, 'service'>): string {
   return `${SITE_URL}${objectPath(record)}`;
+}
+
+/**
+ * Quiet hour opens on the minute. The site catalog is cached, and that cache was still
+ * serving the waiting page after 15:33. This clock is read on the request, for 002 only.
+ */
+async function gateNow(record: ArtifactRecord, cached: number): Promise<number> {
+  if (record.id !== QUIET_HOUR_ID) return cached;
+  await connection();
+  return Math.floor(Date.now() / MINUTE) * MINUTE;
 }
 
 /** The opening line only. The picture and the instrument stay off this description. */
@@ -67,7 +79,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (alias) permanentRedirect(canonicalUrl(alias));
   if (!published) return { title: 'nothing is kept here', robots: { index: false, follow: false } };
 
-  const resolved = resolveArtifact(published, site.renderedAt, site.settings);
+  const resolved = resolveArtifact(published, await gateNow(published, site.renderedAt), site.settings);
   const title = `${published.title} · ${SITE_NAME}`;
   const url = canonicalUrl(published);
   const waiting = resolved.status === 'upcoming';
@@ -107,15 +119,16 @@ async function Detail({ params }: Props) {
   if (alias) permanentRedirect(canonicalUrl(alias));
   if (!published) notFound();
 
-  const resolved = resolveArtifact(published, site.renderedAt, site.settings);
+  const now = await gateNow(published, site.renderedAt);
+  const resolved = resolveArtifact(published, now, site.settings);
   if (resolved.status === 'upcoming') {
-    return <ObjectWaiting record={published} settings={site.settings} renderedAt={site.renderedAt} />;
+    return <ObjectWaiting record={published} settings={site.settings} renderedAt={now} />;
   }
 
   return (
     <>
       <JsonLd data={creativeWorkLd(published, site.settings)} />
-      <ObjectDetail record={published} settings={site.settings} renderedAt={site.renderedAt} />
+      <ObjectDetail record={published} settings={site.settings} renderedAt={now} />
     </>
   );
 }

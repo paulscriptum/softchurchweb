@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import type { ToolId } from '@/content/types';
 import { QuietHour } from '../QuietHour';
 import { Godrays } from './Godrays';
+import { SmallThings } from './SmallThings';
 
 export function Tool({
   id,
@@ -17,5 +18,6 @@ export function Tool({
   now?: number;
 }) {
   if (id === 'quiet-hour') return <QuietHour title={title} intro={intro} now={now} />;
+  if (id === 'small-things') return <SmallThings title={title} intro={intro} />;
   return <Godrays title={title} intro={intro} />;
 }

@@ -31,6 +31,20 @@ export const seedArtifacts: ArtifactRecord[] = [
     draft: false,
   },
   {
+    id: '003',
+    service: 3,
+    kind: 'offering',
+    type: 'object',
+    title: 'seven small things',
+    image: '/objects/003/seven-small-things.jpg',
+    alt: 'a paper card with a week of seven small things, one for each day',
+    status: 'auto',
+    tool: 'small-things',
+    description:
+      'a week, drawn for you.\n\nseven small things, one for each day. do one a day, choose the ones that call you, or do them all. it is yours to decide.',
+    draft: false,
+  },
+  {
     id: 'melting-dot',
     service: 2,
     kind: 'keeping',

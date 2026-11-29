@@ -29,7 +29,7 @@ export const THINGS = [
   'stretch for five minutes before you check your phone.',
   'buy flowers for no reason.',
   'ask someone older about the year they were twenty.',
-  'spend one evening with the lights off.',
+  'go to a church. sit for a while.',
   'step outside when it rains. stay a minute.',
   "learn one word in a language you don't speak.",
   'send an old photo to the person in it.',

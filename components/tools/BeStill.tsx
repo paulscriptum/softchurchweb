@@ -4,10 +4,12 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { createPortal } from 'react-dom';
 import {
   BELL_AT,
+  BREATH,
   BE_STILL_NOTE,
   GRACE_MS,
   MORNING_AT,
   WHISPERS,
+  ambience,
   clamp,
   drawRoom,
   duration,
@@ -63,7 +65,7 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [held, setHeld] = useState(0);
   const [best, setBest] = useState<number | null>(null);
-  const [bell, setBell] = useState(false);
+  const [sound, setSound] = useState(true);
   const [status, setStatus] = useState('');
   const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
 
@@ -126,8 +128,8 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
 
   async function begin() {
     setStatus('');
-    // a bell needs a gesture to be allowed later
-    if (bell) {
+    // the room's own sound and its bell need a gesture to be allowed
+    if (sound) {
       try {
         audio.current ??= new AudioContext();
         await audio.current.resume();
@@ -155,6 +157,8 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
     let frame = 0;
     let frozen: number | null = null;
     let movedAt = 0;
+    const voice = sound && audio.current ? audio.current : null;
+    const hum = voice && voice.state === 'running' ? ambience(voice) : null;
     const said = new Set<number>();
     let lock: { release: () => Promise<void> } | null = null;
     let base: [number, number, number] | null = null;
@@ -173,6 +177,7 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
       // the light startles, then settles where you left it; the room keeps breathing
       frozen = t;
       movedAt = performance.now();
+      hum?.end();
       release();
       const prev = readBest();
       if (t > prev) writeBest(t);
@@ -214,11 +219,12 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
       } else {
         const t = (performance.now() - t0) / 1000;
         paint(t);
+        hum?.tune(t, wantsCalm() ? 0 : Math.sin((performance.now() / 1000 / BREATH) * Math.PI * 2));
         for (const w of WHISPERS) {
           if (t >= w.at && !said.has(w.at)) {
             said.add(w.at);
             say(w.text);
-            if (audio.current && (w.at === BELL_AT || w.at === MORNING_AT)) ring(audio.current);
+            if (voice && (w.at === BELL_AT || w.at === MORNING_AT)) ring(voice);
           }
         }
       }
@@ -237,6 +243,7 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
       stop() {
         ended = true;
         cancelAnimationFrame(frame);
+        hum?.end();
         release();
         if (run.current === me) run.current = null;
       },
@@ -382,8 +389,8 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
             >
               begin
             </button>
-            <button type="button" onClick={() => setBell((b) => !b)} aria-pressed={bell} className={chip}>
-              {bell ? 'with a bell' : 'in silence'}
+            <button type="button" onClick={() => setSound((on) => !on)} aria-pressed={sound} className={chip}>
+              {sound ? 'with sound' : 'in silence'}
             </button>
           </div>
           <p className="text-meta text-muted">{BE_STILL_NOTE}</p>

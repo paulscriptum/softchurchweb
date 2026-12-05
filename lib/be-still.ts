@@ -122,6 +122,103 @@ export function ring(ctx: AudioContext, gain = 0.18) {
   });
 }
 
+export interface Ambience {
+  /** follow the light: `t` seconds of stillness, `breath` -1..1 */
+  tune(t: number, breath: number): void;
+  end(): void;
+}
+
+/**
+ * The sound of the room, made on the spot: a low chord that breathes with the dot,
+ * opens as the light grows, and stops the moment you move.
+ */
+export function ambience(ctx: AudioContext): Ambience {
+  const sources: AudioScheduledSourceNode[] = [];
+  const master = ctx.createGain();
+  master.gain.value = 0;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 380;
+  filter.Q.value = 0.4;
+  // a little room around the sound
+  const echo = ctx.createDelay(1);
+  echo.delayTime.value = 0.37;
+  const back = ctx.createGain();
+  back.gain.value = 0.35;
+  filter.connect(master);
+  master.connect(ctx.destination);
+  master.connect(echo);
+  echo.connect(back);
+  back.connect(echo);
+  back.connect(ctx.destination);
+
+  // an open fifth on a, slightly out of tune with itself so it never stands still
+  [
+    [55, 0.4],
+    [110, 0.5],
+    [110.7, 0.35],
+    [164.8, 0.28],
+    [220.4, 0.2],
+    [329.6, 0.1],
+  ].forEach(([frequency, amp], i) => {
+    const voice = ctx.createOscillator();
+    voice.type = 'sine';
+    voice.frequency.value = frequency;
+    const level = ctx.createGain();
+    level.gain.value = amp;
+    const sway = ctx.createOscillator();
+    sway.frequency.value = 0.031 + 0.017 * i;
+    const depth = ctx.createGain();
+    depth.gain.value = amp * 0.45;
+    sway.connect(depth).connect(level.gain);
+    voice.connect(level).connect(filter);
+    voice.start();
+    sway.start();
+    sources.push(voice, sway);
+  });
+
+  // air
+  const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const air = ctx.createBufferSource();
+  air.buffer = buffer;
+  air.loop = true;
+  const band = ctx.createBiquadFilter();
+  band.type = 'bandpass';
+  band.frequency.value = 900;
+  band.Q.value = 0.6;
+  const airLevel = ctx.createGain();
+  airLevel.gain.value = 0.05;
+  air.connect(band).connect(airLevel).connect(master);
+  air.start();
+  sources.push(air);
+
+  let ended = false;
+  return {
+    tune(t, breath) {
+      if (ended) return;
+      const f = field(t);
+      const now = ctx.currentTime;
+      master.gain.setTargetAtTime((0.08 + 0.2 * f.grow) * f.presence * (1 + 0.18 * breath), now, 0.25);
+      filter.frequency.setTargetAtTime(380 + 1500 * f.grow + 1400 * f.dawn, now, 0.5);
+    },
+    end() {
+      if (ended) return;
+      ended = true;
+      const now = ctx.currentTime;
+      master.gain.cancelScheduledValues(now);
+      master.gain.setTargetAtTime(0, now, 0.06);
+      back.gain.setTargetAtTime(0, now, 0.06);
+      sources.forEach((source) => source.stop(now + 0.6));
+      window.setTimeout(() => {
+        master.disconnect();
+        back.disconnect();
+      }, 800);
+    },
+  };
+}
+
 /** One breath of the light, in seconds. */
 export const BREATH = 9;
 const TAU = Math.PI * 2;

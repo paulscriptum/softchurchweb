@@ -17,6 +17,7 @@ import { getSiteData } from '@/lib/data';
 import { pad3 } from '@/lib/format';
 import { QUIET_HOUR_ID, QUIET_HOUR_OG } from '@/lib/quiet-hour';
 import { SMALL_THINGS_ID, SMALL_THINGS_OG } from '@/lib/small-things';
+import { BE_STILL_ID, BE_STILL_OG } from '@/lib/be-still';
 import { MINUTE } from '@/lib/schedule';
 import { creativeWorkLd } from '@/lib/structured-data';
 
@@ -35,9 +36,9 @@ function canonicalUrl(record: Pick<ArtifactRecord, 'service'>): string {
 
 /**
  * Quiet hour opens on the minute. The site catalog is cached, and that cache was still
- * serving the waiting page after 15:33. This clock is read on the request, for 002 and 003.
+ * serving the waiting page after 15:33. This clock is read on the request, for 002, 003 and 004.
  */
-const ON_THE_MINUTE = new Set([QUIET_HOUR_ID, SMALL_THINGS_ID]);
+const ON_THE_MINUTE = new Set([QUIET_HOUR_ID, SMALL_THINGS_ID, BE_STILL_ID]);
 
 async function gateNow(record: ArtifactRecord, cached: number): Promise<number> {
   if (!ON_THE_MINUTE.has(record.id)) return cached;
@@ -93,7 +94,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       ? [{ url: QUIET_HOUR_OG, width: 1200, height: 630, alt: published.alt }]
       : published.id === SMALL_THINGS_ID
         ? [{ url: SMALL_THINGS_OG, width: 1200, height: 630, alt: published.alt }]
-        : published.image
+        : published.id === BE_STILL_ID
+          ? [{ url: BE_STILL_OG, width: 1200, height: 630, alt: published.alt }]
+          : published.image
         ? [{ url: published.image, width: 600, height: 1300, alt: published.alt }]
         : [SHARED_OG];
 

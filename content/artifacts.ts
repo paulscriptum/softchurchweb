@@ -45,6 +45,20 @@ export const seedArtifacts: ArtifactRecord[] = [
     draft: false,
   },
   {
+    id: '004',
+    service: 4,
+    kind: 'offering',
+    type: 'object',
+    title: 'be still',
+    image: '/objects/004/be-still.jpg',
+    alt: 'a soft white dot glowing in the dark',
+    status: 'auto',
+    tool: 'be-still',
+    description:
+      'the tenth rule of the house, as a game.\n\nlet go of everything. the light grows while you are still and ends the moment you move. there is nothing to win but the time.',
+    draft: false,
+  },
+  {
     id: 'melting-dot',
     service: 2,
     kind: 'keeping',

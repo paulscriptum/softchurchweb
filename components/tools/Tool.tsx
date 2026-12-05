@@ -5,6 +5,7 @@ import type { ToolId } from '@/content/types';
 import { QuietHour } from '../QuietHour';
 import { Godrays } from './Godrays';
 import { SmallThings } from './SmallThings';
+import { BeStill } from './BeStill';
 
 export function Tool({
   id,
@@ -19,5 +20,6 @@ export function Tool({
 }) {
   if (id === 'quiet-hour') return <QuietHour title={title} intro={intro} now={now} />;
   if (id === 'small-things') return <SmallThings title={title} intro={intro} />;
+  if (id === 'be-still') return <BeStill title={title} intro={intro} />;
   return <Godrays title={title} intro={intro} />;
 }

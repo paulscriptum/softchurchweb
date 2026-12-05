@@ -15,6 +15,7 @@ import { formatInstant, formatRemaining } from '@/lib/schedule';
 import { useNow } from '@/lib/use-now';
 import { QUIET_HOUR_META } from '@/lib/quiet-hour';
 import { SMALL_THINGS_META } from '@/lib/small-things';
+import { BE_STILL_META } from '@/lib/be-still';
 import { CollectButton } from './CollectButton';
 import { Tool } from './tools/Tool';
 
@@ -104,7 +105,7 @@ export function ObjectDetail({
     <div className="flex flex-col gap-1.5">
       <span className="text-meta text-muted">{serviceLine(a)}</span>
       <h1 className="text-lead font-normal tracking-tight">{a.title}</h1>
-      <span className="text-meta text-muted">{a.tool === 'quiet-hour' ? QUIET_HOUR_META : a.tool === 'small-things' ? SMALL_THINGS_META : metaLine(a)}</span>
+      <span className="text-meta text-muted">{a.tool === 'quiet-hour' ? QUIET_HOUR_META : a.tool === 'small-things' ? SMALL_THINGS_META : a.tool === 'be-still' ? BE_STILL_META : metaLine(a)}</span>
     </div>
   );
   const body =
@@ -141,7 +142,7 @@ export function ObjectDetail({
           title={a.title}
           now={now}
           intro={
-            a.tool === 'quiet-hour' || a.tool === 'small-things' ? (
+            a.tool === 'quiet-hour' || a.tool === 'small-things' || a.tool === 'be-still' ? (
               <>
                 {heading}
                 {body}

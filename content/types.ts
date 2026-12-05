@@ -9,12 +9,13 @@ export const STATUSES: Status[] = ['open', 'upcoming', 'kept', 'closed'];
 export const EDITIONS: Edition[] = [333, 33, 12, 3, 1];
 
 /** Instruments built into the site, made in code and run in the visitor's browser. */
-export const TOOLS = ['godrays', 'quiet-hour', 'small-things'] as const;
+export const TOOLS = ['godrays', 'quiet-hour', 'small-things', 'be-still'] as const;
 export type ToolId = (typeof TOOLS)[number];
 export const TOOL_LABELS: Record<ToolId, string> = {
   godrays: 'godrays · a wallpaper made of light, different for everyone',
   'quiet-hour': 'quiet hour · a slow hour for a sunday afternoon',
   'small-things': 'seven small things · a week, drawn for you',
+  'be-still': 'be still · a game you win by doing nothing',
 };
 
 export interface Artifact {

@@ -52,7 +52,8 @@ export const seedArtifacts: ArtifactRecord[] = [
     title: 'be still',
     image: '/objects/004/be-still.jpg',
     alt: 'a soft white dot glowing in the dark',
-    status: 'auto',
+    // preview only: open now so the draft can be seen. back to 'auto' before it goes to master.
+    status: 'open',
     tool: 'be-still',
     description:
       'the tenth rule of the house, as a game.\n\nlet go of everything. the light grows while you are still and ends the moment you move. there is nothing to win but the time.',

@@ -47,12 +47,15 @@ export interface Field {
   dotColor: Rgb;
   /** 0..1 how far night has turned to morning */
   dawn: number;
+  /** 0..1 how much light has gathered */
+  grow: number;
 }
 
 /** What the room looks like after `t` seconds of stillness. */
 export function field(t: number): Field {
   const presence = smooth(t / 3);
-  const grow = 1 - Math.exp(-t / 150);
+  // a quick first answer, so stillness is felt within seconds; then the long slow growth
+  const grow = 0.3 * (1 - Math.exp(-t / 10)) + 0.7 * (1 - Math.exp(-t / 150));
   const dawn = smooth((t - BELL_AT) / (MORNING_AT - BELL_AT));
   const turn = smooth((dawn - 0.55) / 0.35);
   return {
@@ -63,6 +66,7 @@ export function field(t: number): Field {
     background: dawn < 0.5 ? mix(NIGHT, DUSK, smooth(dawn / 0.5)) : mix(DUSK, DAWN, smooth((dawn - 0.5) / 0.5)),
     dotColor: mix(LIGHT, INK, turn),
     dawn,
+    grow,
   };
 }
 
@@ -118,6 +122,140 @@ export function ring(ctx: AudioContext, gain = 0.18) {
   });
 }
 
+/** One breath of the light, in seconds. */
+export const BREATH = 9;
+const TAU = Math.PI * 2;
+
+/** The same small number for the same mote, every frame. */
+function grain(i: number, k: number): number {
+  const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+export interface Scene {
+  /** seconds of stillness */
+  t: number;
+  /** seconds on the wall; moves the breath, the rings and the dust */
+  clock: number;
+  /** 0..1 the light flinching after a movement */
+  startle?: number;
+  /** where the dot sits, as a share of the height */
+  cy?: number;
+  /** for those who asked for less motion: the light grows, nothing drifts */
+  calm?: boolean;
+}
+
+/** The room: a breathing dot, rays, rings that leave it, and dust that gathers while you are still. */
+export function drawRoom(ctx: CanvasRenderingContext2D, W: number, H: number, scene: Scene) {
+  const f = field(scene.t);
+  const startle = scene.startle ?? 0;
+  const clock = scene.calm ? 0 : scene.clock;
+  const short = Math.min(W, H);
+  const cx = W / 2;
+  const cy = H * (scene.cy ?? 0.46);
+  const breath = scene.calm ? 0 : Math.sin((clock / BREATH) * TAU);
+  const warmth = f.presence * (1 - f.dawn * 0.85);
+  const calmDown = 1 - startle;
+
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = rgb(f.background);
+  ctx.fillRect(0, 0, W, H);
+
+  const r = ((f.dot * short) / 2) * (1 + 0.04 * breath) * (1 - 0.55 * startle);
+  const gr = f.glow * short * (1 + 0.07 * breath) * (1 - 0.3 * startle);
+  const ga = Math.min(0.9, f.glowAlpha * 1.5 * (1 + 0.2 * breath) * (1 - 0.8 * startle));
+
+  ctx.globalCompositeOperation = 'lighter';
+
+  // the wide glow
+  const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, gr);
+  glow.addColorStop(0, rgb(WARM, ga));
+  glow.addColorStop(0.22, rgb(WARM, ga * 0.5));
+  glow.addColorStop(0.55, rgb(WARM, ga * 0.14));
+  glow.addColorStop(1, rgb(WARM, 0));
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  // rays, turning very slowly; each one shimmers on its own
+  const RAYS = 28;
+  const rayAlpha = 0.07 * f.grow * warmth * calmDown;
+  if (rayAlpha > 0.002) {
+    const turn = clock * 0.012;
+    for (let i = 0; i < RAYS; i++) {
+      const a = turn + (i / RAYS) * TAU + grain(i, 11) * 0.2;
+      const shimmer = 0.6 + 0.4 * Math.sin(clock * (0.12 + 0.2 * grain(i, 12)) + grain(i, 13) * TAU);
+      const len = gr * (0.55 + 0.75 * grain(i, 14)) * (0.8 + 0.2 * shimmer);
+      const half = 0.012 + 0.03 * grain(i, 15);
+      const ray = ctx.createRadialGradient(cx, cy, r, cx, cy, len);
+      ray.addColorStop(0, rgb(WARM, rayAlpha * shimmer));
+      ray.addColorStop(1, rgb(WARM, 0));
+      ctx.fillStyle = ray;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, len, a - half, a + half);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // rings leave the dot, one with every breath
+  if (!scene.calm) {
+    const RINGS = 3;
+    ctx.lineWidth = Math.max(1, short * 0.0013);
+    for (let k = 0; k < RINGS; k++) {
+      const p = (clock / (BREATH * RINGS) + k / RINGS) % 1;
+      const alpha = 0.22 * Math.sin(Math.PI * p) ** 1.5 * (1 - p) * warmth * calmDown * (0.4 + 0.6 * f.grow);
+      if (alpha < 0.003) continue;
+      ctx.strokeStyle = rgb(WARM, alpha);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 1.3 + (gr * 1.1 - r) * (1 - (1 - p) ** 2), 0, TAU);
+      ctx.stroke();
+    }
+  }
+
+  // dust in the light: more of it the longer you stay, drifting in toward the dot
+  const motes = 16 + 130 * f.grow;
+  const reach = Math.hypot(W, H) / 2;
+  for (let i = 0; i < motes; i++) {
+    const life = 38 + 70 * grain(i, 1);
+    const p = (clock / life + grain(i, 2)) % 1;
+    const from = short * 0.16 + (reach - short * 0.16) * grain(i, 3);
+    const rad = (from + (r * 1.4 - from) * p ** 1.6) * (1 + 1.3 * startle);
+    const dir = grain(i, 4) < 0.5 ? -1 : 1;
+    const a = grain(i, 5) * TAU + dir * (0.012 + 0.03 * grain(i, 6)) * clock + p * 1.4;
+    const twinkle = 0.7 + 0.3 * Math.sin(clock * (0.6 + 1.4 * grain(i, 7)) + grain(i, 8) * TAU);
+    const alpha =
+      Math.sin(Math.PI * p) * (0.2 + 0.55 * grain(i, 9)) * twinkle * warmth * calmDown * clamp(motes - i);
+    if (alpha < 0.004) continue;
+    const size = Math.max(0.7, short * 0.0017 * (0.5 + 1.5 * grain(i, 10)));
+    ctx.fillStyle = rgb(WARM, alpha);
+    ctx.beginPath();
+    ctx.arc(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad * 0.94, size, 0, TAU);
+    ctx.fill();
+  }
+
+  // a close halo, then the dot itself
+  const halo = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * 3.4);
+  halo.addColorStop(0, rgb(WARM, 0.34 * warmth * (0.5 + 0.5 * f.grow) * (1 + 0.25 * breath) * (1 - 0.7 * startle)));
+  halo.addColorStop(1, rgb(WARM, 0));
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 3.4, 0, TAU);
+  ctx.fill();
+
+  ctx.globalCompositeOperation = 'source-over';
+  const body = f.presence * (0.95 - 0.4 * startle);
+  const dot = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 1.35);
+  dot.addColorStop(0, rgb(f.dotColor, body));
+  dot.addColorStop(0.62, rgb(f.dotColor, body * 0.95));
+  dot.addColorStop(1, rgb(f.dotColor, 0));
+  ctx.fillStyle = dot;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 1.35, 0, TAU);
+  ctx.fill();
+}
+
 /** A card to keep or send: the room at the moment you moved, and how long you held. */
 export const CARD = { width: 1080, height: 1920 } as const;
 
@@ -128,28 +266,8 @@ export function paintCard(canvas: HTMLCanvasElement, seconds: number, family: st
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('canvas');
   const f = field(seconds);
-  const short = W;
-  ctx.fillStyle = rgb(f.background);
-  ctx.fillRect(0, 0, W, H);
-
+  drawRoom(ctx, W, H, { t: seconds, clock: 4, cy: 0.42 });
   const cx = W / 2;
-  const cy = H * 0.42;
-  const gr = f.glow * short;
-  const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, gr);
-  glow.addColorStop(0, rgb(WARM, Math.min(0.9, f.glowAlpha * 2.2)));
-  glow.addColorStop(1, rgb(WARM, 0));
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, H);
-
-  const r = (f.dot * short) / 2;
-  const dot = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 1.35);
-  dot.addColorStop(0, rgb(f.dotColor, 0.95));
-  dot.addColorStop(0.62, rgb(f.dotColor, 0.9));
-  dot.addColorStop(1, rgb(f.dotColor, 0));
-  ctx.fillStyle = dot;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 1.35, 0, Math.PI * 2);
-  ctx.fill();
 
   const text = f.dawn > 0.5 ? INK : LIGHT;
   ctx.fillStyle = rgb(text);

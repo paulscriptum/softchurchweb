@@ -44,8 +44,10 @@ export async function proxy(request: NextRequest) {
   const artifacts = await catalog();
   const destination = direct === undefined ? objectAlias(pathname, artifacts) : null;
   if (destination) return redirectTo(request, destination);
-  if (missingObjectNumber(pathname, artifacts)) return notFound(request);
-  if (direct === undefined && !draftPreview(pathname, artifacts)) return notFound(request);
+  // A draft whose id is a number, like 004, is still the keeper's page at /objects/004.
+  const draft = draftPreview(pathname, artifacts);
+  if (!draft && missingObjectNumber(pathname, artifacts)) return notFound(request);
+  if (direct === undefined && !draft) return notFound(request);
   return trailingSlash(request);
 }
 

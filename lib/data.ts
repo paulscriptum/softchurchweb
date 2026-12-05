@@ -11,13 +11,17 @@ import { readJson, writeJson } from './store';
 export const SITE_TAG = 'site';
 const SITE_KEY = 'site.json';
 
-/** A saved catalog keeps the keeper's edits. Published seed objects that are not in it yet are added. */
+/**
+ * A saved catalog keeps the keeper's edits. Seed objects that are not in it yet are added:
+ * published ones unless their service is already taken, drafts always, so a new object made
+ * in code waits in the admin's drafts until the keeper publishes it.
+ */
 function catalog(stored: ArtifactRecord[] | undefined): ArtifactRecord[] {
   if (!stored?.length) return seedArtifacts;
   const ids = new Set(stored.map((artifact) => artifact.id));
   const publishedServices = new Set(stored.filter((artifact) => !artifact.draft).map((artifact) => artifact.service));
   const missing = seedArtifacts.filter(
-    (artifact) => !artifact.draft && !ids.has(artifact.id) && !publishedServices.has(artifact.service),
+    (artifact) => !ids.has(artifact.id) && (artifact.draft || !publishedServices.has(artifact.service)),
   );
   return [...stored, ...missing];
 }

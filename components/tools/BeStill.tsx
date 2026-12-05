@@ -7,23 +7,25 @@ import {
   BE_STILL_NOTE,
   GRACE_MS,
   MORNING_AT,
-  WARM,
   WHISPERS,
   clamp,
+  drawRoom,
   duration,
   field,
   paintCard,
   readBest,
-  rgb,
   ring,
   writeBest,
 } from '@/lib/be-still';
-import { BlurDot } from '../BlurDot';
+import { Silence } from '../Sound';
 import { WitnessForm } from '../WitnessForm';
 
 type Phase = 'idle' | 'still' | 'moved';
 
-const DOT_PX = 240; // the dot is drawn once at this size and scaled
+/** How far the light stays flinched after a movement. */
+const REST = 0.72;
+/** The cover shows the room as it is after about a minute of stillness. */
+const COVER_T = 70;
 const chip =
   'min-h-11 cursor-pointer rounded-full border border-line px-[18px] text-nav disabled:cursor-default disabled:opacity-50';
 
@@ -33,6 +35,22 @@ interface MotionPermission {
 
 const noSubscribe = () => () => {};
 const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
+const wantsCalm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Draws the room into a canvas that fills its box, at the screen's own sharpness. */
+function paintCanvas(canvas: HTMLCanvasElement | null, t: number, startle = 0) {
+  if (!canvas) return;
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(canvas.clientWidth * ratio);
+  const h = Math.round(canvas.clientHeight * ratio);
+  if (!w || !h) return;
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  const ctx = canvas.getContext('2d');
+  if (ctx) drawRoom(ctx, w, h, { t, clock: performance.now() / 1000, startle, calm: wantsCalm() });
+}
 
 function brandFamily(): string {
   return getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
@@ -49,16 +67,31 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
   const [status, setStatus] = useState('');
   const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
 
-  const room = useRef<HTMLDivElement>(null);
-  const glow = useRef<HTMLDivElement>(null);
-  const dot = useRef<HTMLDivElement>(null);
+  const light = useRef<HTMLCanvasElement>(null);
+  const cover = useRef<HTMLCanvasElement>(null);
   const whisper = useRef<HTMLParagraphElement>(null);
-  const run = useRef<{ start: number; frame: number; stop: () => void } | null>(null);
+  const run = useRef<{ stop: () => void } | null>(null);
   const audio = useRef<AudioContext | null>(null);
 
   const longest = best ?? storedBest;
 
   useEffect(() => () => run.current?.stop(), []);
+
+  // the cover is the room itself, alive, while nobody is inside
+  useEffect(() => {
+    if (phase !== 'idle') return;
+    if (wantsCalm()) {
+      paintCanvas(cover.current, COVER_T);
+      return;
+    }
+    let frame = 0;
+    const tick = () => {
+      paintCanvas(cover.current, COVER_T);
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [phase]);
 
   // nothing else on the page should move while the room is open
   useEffect(() => {
@@ -72,19 +105,8 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
   }, [phase]);
 
   function paint(t: number, startle = 0) {
-    const f = field(t);
-    const shrink = 1 - 0.55 * startle;
-    if (room.current) room.current.style.backgroundColor = rgb(f.background);
-    if (glow.current) {
-      glow.current.style.background = `radial-gradient(circle at 50% 46%, ${rgb(WARM, f.glowAlpha * (1 - startle))} 0, ${rgb(WARM, 0)} ${f.glow * 100}vmin)`;
-    }
-    if (dot.current) {
-      const px = (f.dot * Math.min(window.innerWidth, window.innerHeight)) / DOT_PX;
-      dot.current.style.transform = `translate(-50%, -50%) scale(${px * shrink})`;
-      dot.current.style.opacity = String(f.presence * (0.92 - 0.4 * startle));
-      dot.current.style.color = rgb(f.dotColor);
-    }
-    if (whisper.current) whisper.current.style.color = f.dawn > 0.5 ? '#191817' : '#f4f2ee';
+    paintCanvas(light.current, t, startle);
+    if (whisper.current) whisper.current.style.color = field(t).dawn > 0.5 ? '#191817' : '#f4f2ee';
   }
 
   function say(text: string) {
@@ -128,7 +150,11 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
   }
 
   function start(motion: boolean) {
+    run.current?.stop();
     const t0 = performance.now();
+    let frame = 0;
+    let frozen: number | null = null;
+    let movedAt = 0;
     const said = new Set<number>();
     let lock: { release: () => Promise<void> } | null = null;
     let base: [number, number, number] | null = null;
@@ -144,15 +170,10 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
       if (ended || performance.now() - t0 < GRACE_MS) return;
       ended = true;
       const t = (performance.now() - t0) / 1000;
-      stop();
-      // the light startles, then settles where you left it
-      const s0 = performance.now();
-      const settle = () => {
-        const k = clamp((performance.now() - s0) / 450);
-        paint(t, 1 - (1 - k) * (1 - k));
-        if (k < 1) requestAnimationFrame(settle);
-      };
-      requestAnimationFrame(settle);
+      // the light startles, then settles where you left it; the room keeps breathing
+      frozen = t;
+      movedAt = performance.now();
+      release();
       const prev = readBest();
       if (t > prev) writeBest(t);
       setBest(Math.max(prev, t));
@@ -186,28 +207,42 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
     if (motion) window.addEventListener('devicemotion', onMotion);
 
     const tick = () => {
-      const t = (performance.now() - t0) / 1000;
-      paint(t);
-      for (const w of WHISPERS) {
-        if (t >= w.at && !said.has(w.at)) {
-          said.add(w.at);
-          say(w.text);
-          if (audio.current && (w.at === BELL_AT || w.at === MORNING_AT)) ring(audio.current);
+      if (frozen !== null) {
+        const flinch = clamp((performance.now() - movedAt) / 450);
+        const back = clamp((performance.now() - movedAt - 900) / 2600);
+        paint(frozen, (1 - (1 - flinch) * (1 - flinch)) * (1 - (1 - REST) * back * back * (3 - 2 * back)));
+      } else {
+        const t = (performance.now() - t0) / 1000;
+        paint(t);
+        for (const w of WHISPERS) {
+          if (t >= w.at && !said.has(w.at)) {
+            said.add(w.at);
+            say(w.text);
+            if (audio.current && (w.at === BELL_AT || w.at === MORNING_AT)) ring(audio.current);
+          }
         }
       }
-      if (run.current) run.current.frame = requestAnimationFrame(tick);
+      frame = requestAnimationFrame(tick);
     };
 
-    function stop() {
-      if (run.current) cancelAnimationFrame(run.current.frame);
-      run.current = null;
+    function release() {
       events.forEach((e) => window.removeEventListener(e, moved));
       document.removeEventListener('visibilitychange', onHidden);
       window.removeEventListener('devicemotion', onMotion);
       lock?.release().catch(() => undefined);
+      lock = null;
     }
 
-    run.current = { start: t0, frame: requestAnimationFrame(tick), stop };
+    const me = {
+      stop() {
+        ended = true;
+        cancelAnimationFrame(frame);
+        release();
+        if (run.current === me) run.current = null;
+      },
+    };
+    run.current = me;
+    frame = requestAnimationFrame(tick);
     paint(0);
     say(touch ? 'put it down. don’t touch it.' : 'let go of the mouse.');
   }
@@ -251,17 +286,13 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
     phase !== 'idle' && mounted
       ? createPortal(
           <div
-            ref={room}
             role="dialog"
             aria-modal="true"
             aria-label={title}
             className="fixed inset-0 z-[100] cursor-none overflow-hidden"
             style={{ backgroundColor: '#0e0c0c', cursor: phase === 'moved' ? 'auto' : 'none' }}
           >
-            <div ref={glow} aria-hidden="true" className="absolute inset-0" />
-            <div ref={dot} aria-hidden="true" className="absolute top-[46%] left-1/2 opacity-0" style={{ color: '#f4f2ee', willChange: 'transform, opacity' }}>
-              <BlurDot size={DOT_PX} />
-            </div>
+            <canvas ref={light} aria-hidden="true" className="absolute inset-0 h-full w-full" />
             <p
               ref={whisper}
               aria-live="polite"
@@ -317,10 +348,7 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
   return (
     <article className="flex flex-col gap-8 md:grid md:grid-cols-[minmax(0,480px)_minmax(280px,1fr)] md:items-start md:gap-16">
       <style>{`
-        @keyframes sc-still-breathe { 0%, 100% { transform: translate(-50%, -50%) scale(0.92); opacity: .78 } 50% { transform: translate(-50%, -50%) scale(1.06); opacity: .95 } }
-        @keyframes sc-still-glow { 0%, 100% { opacity: .55 } 50% { opacity: .9 } }
         @keyframes sc-still-in { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
-        @media (prefers-reduced-motion: reduce) { .sc-still-anim { animation: none !important } }
       `}</style>
 
       <div className="flex min-w-0 flex-col gap-3">
@@ -331,21 +359,7 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
           className="group relative aspect-[3/4] w-full cursor-pointer overflow-hidden"
           style={{ backgroundColor: '#0e0c0c' }}
         >
-          <span
-            aria-hidden="true"
-            className="sc-still-anim absolute inset-0"
-            style={{
-              background: `radial-gradient(circle at 50% 46%, ${rgb(WARM, 0.2)} 0, ${rgb(WARM, 0)} 62%)`,
-              animation: 'sc-still-glow 8s ease-in-out infinite',
-            }}
-          />
-          <span
-            aria-hidden="true"
-            className="sc-still-anim absolute top-[46%] left-1/2"
-            style={{ color: '#f4f2ee', animation: 'sc-still-breathe 8s ease-in-out infinite' }}
-          >
-            <BlurDot size={64} />
-          </span>
+          <canvas ref={cover} aria-hidden="true" className="absolute inset-0 h-full w-full" />
           <span className="absolute inset-x-0 bottom-8 text-center text-nav text-[#f4f2ee] opacity-60 transition-opacity group-hover:opacity-90">
             {touch ? 'tap to begin' : 'click to begin'}
           </span>
@@ -389,6 +403,8 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
         <WitnessForm id="be-still-witness" />
       </div>
       {roomLayer}
+      {/* the house music stays outside: this room has only its own silence, or its bell */}
+      <Silence />
     </article>
   );
 }

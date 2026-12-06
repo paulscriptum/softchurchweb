@@ -122,6 +122,44 @@ export function ring(ctx: AudioContext, gain = 0.18) {
   });
 }
 
+const SILENCE =
+  'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+let silentTrack: HTMLAudioElement | null = null;
+
+/**
+ * Lets the room be heard on a phone. Called inside the tap that begins:
+ * the iPhone's silent switch mutes web sound unless the page plays as media,
+ * and some browsers only open the sound after something has actually played.
+ */
+export function unlockSound(ctx: AudioContext) {
+  try {
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = 'playback';
+  } catch {
+    // older browsers have no audio session
+  }
+  try {
+    silentTrack ??= Object.assign(new Audio(SILENCE), { loop: true });
+    silentTrack.setAttribute('playsinline', '');
+    void silentTrack.play().catch(() => undefined);
+  } catch {
+    // nothing to do
+  }
+  try {
+    const blip = ctx.createBufferSource();
+    blip.buffer = ctx.createBuffer(1, 1, 22050);
+    blip.connect(ctx.destination);
+    blip.start(0);
+  } catch {
+    // nothing to do
+  }
+}
+
+/** The page plays as media only while the room is open. */
+export function releaseSound() {
+  silentTrack?.pause();
+}
+
 export interface Ambience {
   /** follow the light: `t` seconds of stillness, `breath` -1..1 */
   tune(t: number, breath: number): void;
@@ -138,7 +176,7 @@ export function ambience(ctx: AudioContext): Ambience {
   master.gain.value = 0;
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.frequency.value = 380;
+  filter.frequency.value = 900;
   filter.Q.value = 0.4;
   // a little room around the sound
   const echo = ctx.createDelay(1);
@@ -154,12 +192,17 @@ export function ambience(ctx: AudioContext): Ambience {
 
   // an open fifth on a, slightly out of tune with itself so it never stands still
   [
-    [55, 0.4],
-    [110, 0.5],
-    [110.7, 0.35],
-    [164.8, 0.28],
-    [220.4, 0.2],
-    [329.6, 0.1],
+    [55, 0.3],
+    [110, 0.4],
+    [110.7, 0.3],
+    [164.8, 0.3],
+    [220.4, 0.3],
+    [329.6, 0.3],
+    // a phone's small speaker cannot play the low notes; these carry the chord there
+    [440.3, 0.32],
+    [441.1, 0.18],
+    [659.2, 0.2],
+    [880.6, 0.1],
   ].forEach(([frequency, amp], i) => {
     const voice = ctx.createOscillator();
     voice.type = 'sine';
@@ -195,13 +238,15 @@ export function ambience(ctx: AudioContext): Ambience {
   sources.push(air);
 
   let ended = false;
+  // a phone speaker is small and usually far from the ear
+  const reach = window.matchMedia('(pointer: coarse)').matches ? 1.6 : 1;
   return {
     tune(t, breath) {
       if (ended) return;
       const f = field(t);
       const now = ctx.currentTime;
-      master.gain.setTargetAtTime((0.08 + 0.2 * f.grow) * f.presence * (1 + 0.18 * breath), now, 0.25);
-      filter.frequency.setTargetAtTime(380 + 1500 * f.grow + 1400 * f.dawn, now, 0.5);
+      master.gain.setTargetAtTime(reach * (0.08 + 0.2 * f.grow) * f.presence * (1 + 0.18 * breath), now, 0.25);
+      filter.frequency.setTargetAtTime(900 + 1400 * f.grow + 1400 * f.dawn, now, 0.5);
     },
     end() {
       if (ended) return;

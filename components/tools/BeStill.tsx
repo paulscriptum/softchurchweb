@@ -10,6 +10,8 @@ import {
   MORNING_AT,
   WHISPERS,
   ambience,
+  releaseSound,
+  unlockSound,
   clamp,
   drawRoom,
   duration,
@@ -77,7 +79,13 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
 
   const longest = best ?? storedBest;
 
-  useEffect(() => () => run.current?.stop(), []);
+  useEffect(
+    () => () => {
+      run.current?.stop();
+      releaseSound();
+    },
+    [],
+  );
 
   // the cover is the room itself, alive, while nobody is inside
   useEffect(() => {
@@ -132,6 +140,7 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
     if (sound) {
       try {
         audio.current ??= new AudioContext();
+        unlockSound(audio.current);
         await audio.current.resume();
       } catch {
         audio.current = null;
@@ -147,6 +156,10 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
         motion = false;
       }
     }
+    // iOS may pause the sound while it asks about motion; wake it again
+    if (sound && audio.current && audio.current.state !== 'running') {
+      await audio.current.resume().catch(() => undefined);
+    }
     setPhase('still');
     requestAnimationFrame(() => start(motion));
   }
@@ -158,7 +171,12 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
     let frozen: number | null = null;
     let movedAt = 0;
     const voice = sound && audio.current ? audio.current : null;
-    const hum = voice && voice.state === 'running' ? ambience(voice) : null;
+    const hum = voice ? ambience(voice) : null;
+    // if the phone pauses the sound (a call, the lock screen), bring it back while the room is open
+    const rouse = () => {
+      if (!ended && voice && voice.state !== 'running' && voice.state !== 'closed') void voice.resume().catch(() => undefined);
+    };
+    voice?.addEventListener('statechange', rouse);
     const said = new Set<number>();
     let lock: { release: () => Promise<void> } | null = null;
     let base: [number, number, number] | null = null;
@@ -178,6 +196,7 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
       frozen = t;
       movedAt = performance.now();
       hum?.end();
+      voice?.removeEventListener('statechange', rouse);
       release();
       const prev = readBest();
       if (t > prev) writeBest(t);
@@ -244,6 +263,7 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
         ended = true;
         cancelAnimationFrame(frame);
         hum?.end();
+        voice?.removeEventListener('statechange', rouse);
         release();
         if (run.current === me) run.current = null;
       },
@@ -256,6 +276,7 @@ export function BeStill({ title, intro }: { title: string; intro: ReactNode }) {
 
   function close() {
     run.current?.stop();
+    releaseSound();
     setPhase('idle');
   }
 

@@ -238,14 +238,12 @@ export function ambience(ctx: AudioContext): Ambience {
   sources.push(air);
 
   let ended = false;
-  // a phone speaker is small and usually far from the ear
-  const reach = window.matchMedia('(pointer: coarse)').matches ? 1.6 : 1;
   return {
     tune(t, breath) {
       if (ended) return;
       const f = field(t);
       const now = ctx.currentTime;
-      master.gain.setTargetAtTime(reach * (0.08 + 0.2 * f.grow) * f.presence * (1 + 0.18 * breath), now, 0.25);
+      master.gain.setTargetAtTime((0.05 + 0.13 * f.grow) * f.presence * (1 + 0.18 * breath), now, 0.25);
       filter.frequency.setTargetAtTime(900 + 1400 * f.grow + 1400 * f.dawn, now, 0.5);
     },
     end() {

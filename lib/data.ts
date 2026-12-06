@@ -16,8 +16,13 @@ const SITE_KEY = 'site.json';
  * published ones unless their service is already taken, drafts always, so a new object made
  * in code waits in the admin's drafts until the keeper publishes it.
  */
+/** Objects released from code after waiting in the drafts. */
+const RELEASED = new Set(['004']);
+
 function catalog(stored: ArtifactRecord[] | undefined): ArtifactRecord[] {
   if (!stored?.length) return seedArtifacts;
+  // 004 was kept as a draft first and then released from code: a saved draft of it must not hold it back.
+  stored = stored.filter((artifact) => !(artifact.draft && RELEASED.has(artifact.id)));
   const ids = new Set(stored.map((artifact) => artifact.id));
   const publishedServices = new Set(stored.filter((artifact) => !artifact.draft).map((artifact) => artifact.service));
   const missing = seedArtifacts.filter(

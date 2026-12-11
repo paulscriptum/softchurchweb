@@ -64,6 +64,14 @@ const ROOM_CSS = `
   .sc-snow-spread .sc-snow-left::after { background: linear-gradient(to left, rgba(40, 30, 20, .16), rgba(40, 30, 20, 0) 9%) }
   .sc-snow-spread .sc-snow-right::after { background: linear-gradient(to right, rgba(40, 30, 20, .13), rgba(40, 30, 20, 0) 7%) }
   .sc-snow-spread .sc-snow-cover::after, .sc-snow-spread .sc-snow-back::after { background: none }
+  .sc-snow-shift { position: relative }
+  .sc-snow-shift > div { position: relative; z-index: 1 }
+  .sc-snow-edge { display: none; position: absolute; pointer-events: none; transform-origin: 0 0; transition: width .7s ease, height .7s ease, transform .7s ease }
+  .sc-snow-alone .sc-snow-edge { display: block }
+  .sc-snow-edge-r { left: 100%; top: 0; height: 100%; width: var(--snow-thick, 8px); transform: skewY(45deg); background: repeating-linear-gradient(to right, #ebe6dc 0, #ebe6dc 1.4px, #c9c2b4 1.4px, #c9c2b4 2px) }
+  .sc-snow-edge-b { top: 100%; left: 0; width: 100%; height: var(--snow-thick, 8px); transform: skewX(45deg); background: repeating-linear-gradient(to bottom, #dcd6ca 0, #dcd6ca 1.4px, #b5ae9f 1.4px, #b5ae9f 2px) }
+  .sc-snow-edge-s { inset: 0; transform: translate(var(--snow-thick, 8px), var(--snow-thick, 8px)); box-shadow: 0 22px 54px rgba(0, 0, 0, .62) }
+  .sc-snow-alone .sc-snow-page:not(.sc-snow-cover)::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to right, rgba(40, 30, 20, .24), rgba(40, 30, 20, .06) 4%, rgba(40, 30, 20, 0) 10%) }
   @media (prefers-reduced-motion: reduce) {
     .sc-snow-book.sc-snow-ready { animation-duration: .01s }
     .sc-snow-shift { transition-duration: .01s }
@@ -196,7 +204,10 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
 
     const size = () => {
       const s = space();
-      const width = Math.floor(single ? Math.min(s.w, s.h * PAGE_RATIO) : Math.min(s.w, s.h * PAGE_RATIO * 2));
+      // alone, the book is a little smaller than the room, so its edges and the dark around it can be seen
+      const width = Math.floor(
+        single ? Math.min(s.w * 0.86, s.h * 0.95 * PAGE_RATIO) : Math.min(s.w, s.h * PAGE_RATIO * 2),
+      );
       shiftEl.style.width = `${width}px`;
       if (notes.current) notes.current.style.width = `${width}px`;
       const book = mountEl.firstElementChild as HTMLElement | null;
@@ -222,6 +233,9 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
       const moving = state === 'flipping' || state === 'user_fold';
       const x = single || moving ? 0 : current === 0 ? -25 : current >= COUNT - 1 ? 25 : 0;
       shiftEl.style.transform = `translateX(${x}%)`;
+      // the pages still to come show as the book's thickness, and it thins as they are turned
+      const rest = 1 - Math.min(current, COUNT - 1) / (COUNT - 1);
+      shiftEl.style.setProperty('--snow-thick', `${(4 + 8 * rest).toFixed(1)}px`);
 
       // what the open pages say, in type a phone can read
       const open = alone ? [Math.min(current, COUNT - 1)] : [current, current + 1];
@@ -266,6 +280,7 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
 
       single = wantsSingle(space());
       shiftEl.classList.toggle('sc-snow-spread', !single);
+      shiftEl.classList.toggle('sc-snow-alone', single);
       size();
       flip = new Flip(book, {
         width: 592,
@@ -424,6 +439,10 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
               <div className={ready ? 'sc-snow-book sc-snow-ready' : 'sc-snow-book'}>
                 <div ref={shift} className="sc-snow-shift">
                   <div ref={mount} />
+                  {/* a book held alone has a body: the shade under it, the edge of its pages to the right and below */}
+                  <i aria-hidden="true" className="sc-snow-edge sc-snow-edge-s" />
+                  <i aria-hidden="true" className="sc-snow-edge sc-snow-edge-r" />
+                  <i aria-hidden="true" className="sc-snow-edge sc-snow-edge-b" />
                 </div>
               </div>
               <div

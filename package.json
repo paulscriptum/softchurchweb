@@ -12,6 +12,7 @@
     "@vercel/analytics": "^2.0.1",
     "@vercel/blob": "^2.8.2",
     "next": "16.4.5",
+    "page-flip": "^2.0.7",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },

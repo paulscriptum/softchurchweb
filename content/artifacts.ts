@@ -59,6 +59,21 @@ export const seedArtifacts: ArtifactRecord[] = [
     draft: false,
   },
   {
+    id: '005',
+    service: 5,
+    kind: 'offering',
+    type: 'object',
+    title: 'first snow',
+    image: '/objects/005/first-snow.jpg',
+    alt: 'pages of a small book of snow paintings, lying on pale paper',
+    status: 'auto',
+    tool: 'first-snow',
+    description:
+      'a small book for the first snow.\n\nthis week it snowed in berlin. nine paintings of snow and a few quiet lines: leaf through it here, or print it. the last page shows how to cut your own snowflake.',
+    // waits in the admin's drafts until the keeper publishes it
+    draft: true,
+  },
+  {
     id: 'melting-dot',
     service: 2,
     kind: 'keeping',

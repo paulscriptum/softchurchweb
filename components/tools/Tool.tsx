@@ -6,6 +6,7 @@ import { QuietHour } from '../QuietHour';
 import { Godrays } from './Godrays';
 import { SmallThings } from './SmallThings';
 import { BeStill } from './BeStill';
+import { FirstSnow } from './FirstSnow';
 
 export function Tool({
   id,
@@ -21,5 +22,6 @@ export function Tool({
   if (id === 'quiet-hour') return <QuietHour title={title} intro={intro} now={now} />;
   if (id === 'small-things') return <SmallThings title={title} intro={intro} />;
   if (id === 'be-still') return <BeStill title={title} intro={intro} />;
+  if (id === 'first-snow') return <FirstSnow title={title} intro={intro} />;
   return <Godrays title={title} intro={intro} />;
 }

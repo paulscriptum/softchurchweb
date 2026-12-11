@@ -25,6 +25,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         images: [...new Set(images.map(absolute))],
       };
     }),
+    { url: `${SITE_URL}/press`, changeFrequency: 'monthly', priority: 0.4 },
     { url: `${SITE_URL}/imprint`, changeFrequency: 'yearly', priority: 0.2 },
     { url: `${SITE_URL}/privacy`, changeFrequency: 'yearly', priority: 0.2 },
   ];

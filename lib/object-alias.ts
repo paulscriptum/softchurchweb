@@ -16,6 +16,7 @@ const STATIC = new Set([
   'imprint',
   'manifest.webmanifest',
   'opengraph-image',
+  'press',
   'privacy',
   'robots.txt',
   'sitemap.xml',

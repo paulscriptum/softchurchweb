@@ -7,6 +7,7 @@ import {
   FIRST_SNOW_NOTE,
   FIRST_SNOW_PDF,
   PAGES,
+  COVER_PAPER,
   PAGE_RATIO,
   ROOM_LIGHT,
   SNOW_FAR,
@@ -36,12 +37,12 @@ const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 const wantsCalm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
-/** What makes the dark cover a thing: an edge that catches light, a crease by the spine, a faint sheen. */
+/** What makes the white cover a thing: a crease by the spine, an edge, light falling across the paper. */
 const COVER_SHEEN = `
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11);
+  box-shadow: inset 0 0 0 1px rgba(60, 48, 36, .1);
   background:
-    linear-gradient(to right, rgba(255, 255, 255, .09) 0, rgba(255, 255, 255, 0) 1.1%, rgba(0, 0, 0, .5) 2.3%, rgba(255, 255, 255, .06) 2.9%, rgba(255, 255, 255, 0) 4.4%),
-    linear-gradient(112deg, rgba(255, 255, 255, .075) 0%, rgba(255, 255, 255, 0) 42%);
+    linear-gradient(to right, rgba(60, 48, 36, .13) 0, rgba(60, 48, 36, 0) 1.4%, rgba(60, 48, 36, .16) 3.1%, rgba(255, 255, 255, .5) 3.7%, rgba(255, 255, 255, 0) 6%),
+    linear-gradient(112deg, rgba(255, 255, 255, .22) 0%, rgba(255, 255, 255, 0) 45%, rgba(60, 48, 36, .05) 100%);
 `;
 
 /**
@@ -55,8 +56,8 @@ const ROOM_CSS = `
   .sc-snow-shift { transition: transform 1.1s cubic-bezier(.45, .05, .2, 1) }
   .sc-snow-shift .stf__parent { touch-action: none }
   .sc-snow-page { background: #f2eee6; overflow: hidden }
-  .sc-snow-page.sc-snow-cover { background: #000 }
-  .sc-snow-page.sc-snow-cover, .sc-snow-page.sc-snow-back { box-shadow: 0 22px 60px rgba(0, 0, 0, .6) }
+  .sc-snow-page.sc-snow-cover { background: ${COVER_PAPER} }
+  .sc-snow-page.sc-snow-cover, .sc-snow-page.sc-snow-back { box-shadow: 0 22px 60px rgba(0, 0, 0, .55) }
   .sc-snow-cover::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; ${COVER_SHEEN} }
   .sc-snow-page img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; pointer-events: none }
   .sc-snow-spread .sc-snow-left::after, .sc-snow-spread .sc-snow-right::after { content: ""; position: absolute; inset: 0; pointer-events: none }
@@ -198,7 +199,7 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
       return { w: Math.max(w, 120), h: Math.max(h, 90) };
     };
     // a phone held upright, or any tall window, shows one page at a time
-    const wantsSingle = (s: { w: number; h: number }) => s.w < 720 || s.w / s.h < 1.3;
+    const wantsSingle = (s: { w: number; h: number }) => s.w < 720 || s.w / s.h < 1.1;
 
     const size = () => {
       const s = space();
@@ -274,8 +275,8 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
       shiftEl.classList.toggle('sc-snow-spread', !single);
       size();
       flip = new Flip(book, {
-        width: 840,
-        height: 592,
+        width: 592,
+        height: 840,
         size: 'stretch',
         // the room, not the library, chooses between one page and two
         minWidth: single ? 6000 : 60,
@@ -496,14 +497,14 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
           type="button"
           onClick={openBook}
           aria-label={`open · ${title}`}
-          className="group relative aspect-[4/3] w-full cursor-pointer overflow-hidden"
+          className="group relative aspect-[4/5] w-full cursor-pointer overflow-hidden"
           style={{ backgroundColor: '#0b0a0a', backgroundImage: ROOM_LIGHT }}
         >
           <style>{`.sc-snow-lying::before { content: ""; position: absolute; inset: 0; pointer-events: none; ${COVER_SHEEN} }`}</style>
           <canvas ref={coverSnow} aria-hidden="true" className="absolute inset-0 h-full w-full" />
           {/* the closed book, lying in the dim room */}
           <span
-            className="sc-snow-lying absolute top-[46%] left-1/2 block w-[76%] -translate-x-1/2 -translate-y-1/2 transition-transform duration-700 ease-out group-hover:-translate-y-[53%]"
+            className="sc-snow-lying absolute top-[47%] left-1/2 block w-[56%] -translate-x-1/2 -translate-y-1/2 transition-transform duration-700 ease-out group-hover:-translate-y-[52%]"
             style={{ boxShadow: '0 22px 50px rgba(0, 0, 0, .65)' }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}

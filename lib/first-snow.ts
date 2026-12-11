@@ -6,8 +6,10 @@ export const FIRST_SNOW_NOTE = 'free. no email asked.';
 export const FIRST_SNOW_OG = '/objects/005/og.jpg';
 export const FIRST_SNOW_PDF = '/objects/005/first-snow.pdf';
 
-/** The book is a5, lying on its side. */
-export const PAGE_RATIO = 210 / 148;
+/** The book is a5, standing upright. Width over height of one page. */
+export const PAGE_RATIO = 148 / 210;
+/** The cover's own paper, a shade whiter than the pages inside. */
+export const COVER_PAPER = '#f7f5f0';
 
 const page = (file: string, alt: string, note = alt) => ({ src: `/objects/005/pages/${file}`, alt, note });
 
@@ -16,12 +18,12 @@ const page = (file: string, alt: string, note = alt) => ({ src: `/objects/005/pa
  * `note` is set under the open book in readable type: the print is too small for a phone.
  */
 export const PAGES = [
-  page('01.png', 'cover: a soft white dot on black. first snow. soft.church 005', ''),
+  page('01.jpg', 'cover: white paper, a snow painting by peder mørk mønsted above the name. first snow. soft.church 005', ''),
   page('02.png', 'this week it snowed in berlin.'),
-  page('03.jpg', 'peder mørk mønsted, sunny winter day, norway, 1919', 'peder mørk mønsted · sunny winter day, norway · 1919'),
+  page('03.jpg', 'peder mørk mønsted, a sunny winter day, 1902', 'peder mørk mønsted · a sunny winter day · 1902'),
   page('04.jpg', 'claude monet, the magpie, 1868–69', 'claude monet · the magpie · 1868–69'),
   page('05.png', 'the first snow is always a little early. and always on time.'),
-  page('06.jpg', 'peder mørk mønsted, a sunny winter day, 1902', 'peder mørk mønsted · a sunny winter day · 1902'),
+  page('06.jpg', 'peder mørk mønsted, sunny winter day, norway, 1919', 'peder mørk mønsted · sunny winter day, norway · 1919'),
   page('07.jpg', 'alfred sisley, snow at louveciennes, 1878', 'alfred sisley · snow at louveciennes · 1878'),
   page('08.jpg', 'gustaf fjæstad, snow', 'gustaf fjæstad · snow'),
   page('09.jpg', 'caspar david friedrich, winter landscape, 1811', 'caspar david friedrich · winter landscape · 1811'),
@@ -166,7 +168,7 @@ export function snowfall(canvas: HTMLCanvasElement, snow: Snow, calm: boolean): 
   };
 }
 
-/** The room is dim, not black: a little light falls where the book lies, so its dark cover can be seen. */
+/** The room is dim, not black: a little light falls where the book lies. */
 export const ROOM_LIGHT = 'radial-gradient(110% 85% at 50% 44%, #26221f 0%, #131110 48%, #070606 100%)';
 
 export interface SnowSound {

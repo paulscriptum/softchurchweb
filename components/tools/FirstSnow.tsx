@@ -78,7 +78,6 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
   const [ready, setReady] = useState(false);
   const [sound, setSound] = useState(true);
 
-  const coverSnow = useRef<HTMLCanvasElement>(null);
   const far = useRef<HTMLCanvasElement>(null);
   const near = useRef<HTMLCanvasElement>(null);
   const room = useRef<HTMLDivElement>(null);
@@ -142,12 +141,6 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
     },
     [],
   );
-
-  // it snows on the cover while the book is closed
-  useEffect(() => {
-    if (open || !coverSnow.current) return;
-    return snowfall(coverSnow.current, SNOW_FAR, wantsCalm());
-  }, [open]);
 
   // and in the room: far snow behind the book, a few near flakes in front of it
   useEffect(() => {
@@ -493,32 +486,26 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
   return (
     <article className="flex flex-col gap-8 md:grid md:grid-cols-[minmax(0,480px)_minmax(280px,1fr)] md:items-start md:gap-16">
       <div className="flex min-w-0 flex-col gap-3">
+        {/* only the closed book, on the page's own paper; it lifts a little under the hand */}
         <button
           type="button"
           onClick={openBook}
           aria-label={`open · ${title}`}
-          className="group relative aspect-[4/5] w-full cursor-pointer overflow-hidden"
-          style={{ backgroundColor: '#0b0a0a', backgroundImage: ROOM_LIGHT }}
+          className="group block w-full cursor-pointer"
         >
-          <style>{`.sc-snow-lying::before { content: ""; position: absolute; inset: 0; pointer-events: none; ${COVER_SHEEN} }`}</style>
-          <canvas ref={coverSnow} aria-hidden="true" className="absolute inset-0 h-full w-full" />
-          {/* the closed book, lying in the dim room */}
-          <span
-            className="sc-snow-lying absolute top-[47%] left-1/2 block w-[56%] -translate-x-1/2 -translate-y-1/2 transition-transform duration-700 ease-out group-hover:-translate-y-[52%]"
-            style={{ boxShadow: '0 22px 50px rgba(0, 0, 0, .65)' }}
-          >
+          <style>{`
+            .sc-snow-lying { box-shadow: 0 1px 2px rgba(40, 30, 20, .14), 0 14px 34px rgba(40, 30, 20, .16); transition: transform .7s cubic-bezier(.2, .7, .2, 1), box-shadow .7s ease }
+            .sc-snow-lying::before { content: ""; position: absolute; inset: 0; pointer-events: none; ${COVER_SHEEN} }
+            @media (hover: hover) { .group:hover .sc-snow-lying { transform: translateY(-10px); box-shadow: 0 1px 2px rgba(40, 30, 20, .12), 0 30px 54px rgba(40, 30, 20, .2) } }
+            @media (prefers-reduced-motion: reduce) { .sc-snow-lying { transition: none } }
+          `}</style>
+          <span className="sc-snow-lying relative block w-full" style={{ backgroundColor: COVER_PAPER, aspectRatio: `${PAGE_RATIO}` }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={PAGES[0].src} alt="" className="block w-full" />
-          </span>
-          <span
-            className="absolute inset-x-0 bottom-4 text-center text-nav opacity-60 transition-opacity group-hover:opacity-90"
-            style={{ color: LIGHT }}
-          >
-            {touch ? 'tap to open' : 'click to open'}
+            <img src={PAGES[0].src} alt="" className="block h-full w-full" />
           </span>
         </button>
         <div className="flex min-h-11 w-full items-center text-meta">
-          <span className="text-muted">sixteen pages. turn them by the corner.</span>
+          <span className="text-muted">sixteen pages. {touch ? 'tap' : 'click'} the book to open it.</span>
         </div>
       </div>
 

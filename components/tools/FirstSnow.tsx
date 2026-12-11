@@ -8,10 +8,14 @@ import {
   FIRST_SNOW_PDF,
   PAGES,
   PAGE_RATIO,
+  ROOM_LIGHT,
   SNOW_FAR,
   SNOW_NEAR,
+  snowSound,
   snowfall,
+  type SnowSound,
 } from '@/lib/first-snow';
+import { Silence } from '../Sound';
 import { WitnessForm } from '../WitnessForm';
 
 const COUNT = PAGES.length;
@@ -21,7 +25,7 @@ const chip =
 
 /** The inside of the library that decides whether a dragged page turns or falls back. */
 interface FlipHand {
-  calc: { getPosition(): { x: number; y: number }; getCorner(): 'top' | 'bottom' } | null;
+  calc: { getPosition(): { x: number; y: number }; getCorner(): 'top' | 'bottom'; getDirection(): number } | null;
   getBoundsRect(): { pageWidth: number; height: number };
   animateFlippingTo(from: { x: number; y: number }, to: { x: number; y: number }, turned: boolean): void;
   stopMove(): void;
@@ -31,6 +35,14 @@ const noSubscribe = () => () => {};
 const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 const wantsCalm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** What makes the dark cover a thing: an edge that catches light, a crease by the spine, a faint sheen. */
+const COVER_SHEEN = `
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11);
+  background:
+    linear-gradient(to right, rgba(255, 255, 255, .09) 0, rgba(255, 255, 255, 0) 1.1%, rgba(0, 0, 0, .5) 2.3%, rgba(255, 255, 255, .06) 2.9%, rgba(255, 255, 255, 0) 4.4%),
+    linear-gradient(112deg, rgba(255, 255, 255, .075) 0%, rgba(255, 255, 255, 0) 42%);
+`;
 
 /**
  * The room's own rules. No animated blur: phones cannot afford it.
@@ -43,7 +55,9 @@ const ROOM_CSS = `
   .sc-snow-shift { transition: transform 1.1s cubic-bezier(.45, .05, .2, 1) }
   .sc-snow-shift .stf__parent { touch-action: none }
   .sc-snow-page { background: #f2eee6; overflow: hidden }
-  .sc-snow-page.sc-snow-cover { background: #000; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .075) }
+  .sc-snow-page.sc-snow-cover { background: #000 }
+  .sc-snow-page.sc-snow-cover, .sc-snow-page.sc-snow-back { box-shadow: 0 22px 60px rgba(0, 0, 0, .6) }
+  .sc-snow-cover::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; ${COVER_SHEEN} }
   .sc-snow-page img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; pointer-events: none }
   .sc-snow-spread .sc-snow-left::after, .sc-snow-spread .sc-snow-right::after { content: ""; position: absolute; inset: 0; pointer-events: none }
   .sc-snow-spread .sc-snow-left::after { background: linear-gradient(to left, rgba(40, 30, 20, .16), rgba(40, 30, 20, 0) 9%) }
@@ -61,6 +75,7 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
   const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
+  const [sound, setSound] = useState(true);
 
   const coverSnow = useRef<HTMLCanvasElement>(null);
   const far = useRef<HTMLCanvasElement>(null);
@@ -74,11 +89,58 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
   const next = useRef<HTMLButtonElement>(null);
   const notes = useRef<HTMLDivElement>(null);
   const turn = useRef<{ next: () => void; prev: () => void } | null>(null);
+  const audio = useRef<AudioContext | null>(null);
+  const voice = useRef<SnowSound | null>(null);
+
+  /** Sound needs a gesture to be allowed; both ways in are a click. */
+  function wake() {
+    try {
+      audio.current ??= new AudioContext();
+      void audio.current.resume().catch(() => undefined);
+    } catch {
+      audio.current = null;
+    }
+  }
+
+  function openBook() {
+    if (sound) wake();
+    setOpen(true);
+  }
+
+  function toggleSound() {
+    if (!sound) wake();
+    setSound((on) => !on);
+  }
 
   function close() {
     setOpen(false);
     setReady(false);
   }
+
+  // the room has its own sound while the book is open: air, a chord, a note now and then
+  useEffect(() => {
+    const ctx = audio.current;
+    if (!open || !sound || !ctx) return;
+    const room = snowSound(ctx);
+    voice.current = room;
+    // a phone pauses sound when the page is left; bring it back with the page
+    const rouse = () => {
+      if (!document.hidden && ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume().catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', rouse);
+    return () => {
+      document.removeEventListener('visibilitychange', rouse);
+      room.end();
+      if (voice.current === room) voice.current = null;
+    };
+  }, [open, sound]);
+
+  useEffect(
+    () => () => {
+      void audio.current?.close().catch(() => undefined);
+    },
+    [],
+  );
 
   // it snows on the cover while the book is closed
   useEffect(() => {
@@ -232,8 +294,7 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
         showPageCorners: !calm,
       });
       flip.loadFromHTML(book.querySelectorAll<HTMLElement>('.sc-snow-page'));
-      // a paper booklet: the library stiffens the covers, soften them again
-      flip.getPageCollection().getPages().forEach((p) => p.setDensity('soft'));
+      // the covers stay stiff, as the library makes them: they swing open whole, like a cover should
       // the library only turns a page dragged past the spine; half way is enough for a thumb
       const hand = (flip as unknown as { flipController?: FlipHand }).flipController;
       if (hand && typeof hand.animateFlippingTo === 'function' && typeof hand.getBoundsRect === 'function') {
@@ -254,6 +315,13 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
         paint();
       });
       flip.on('changeState', (event) => {
+        if (event.data === 'flipping' && state !== 'flipping') {
+          const back = hand?.calc?.getDirection() === 1;
+          const cover = back
+            ? current === 1 || (!single && current >= COUNT - 1)
+            : current === 0 || (!single && current === COUNT - 3);
+          voice.current?.turn(cover);
+        }
         state = event.data;
         paint();
       });
@@ -350,7 +418,7 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
             aria-label={title}
             tabIndex={-1}
             className="fixed inset-0 z-[100] flex flex-col overflow-hidden outline-none"
-            style={{ backgroundColor: '#000', color: LIGHT }}
+            style={{ backgroundColor: '#0b0a0a', backgroundImage: ROOM_LIGHT, color: LIGHT }}
           >
             <style>{ROOM_CSS}</style>
             <canvas ref={far} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
@@ -381,9 +449,19 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
                 paddingBottom: 'max(10px, env(safe-area-inset-bottom))',
               }}
             >
-              <a href={FIRST_SNOW_PDF} download className="flex min-h-11 items-center justify-self-start opacity-60">
-                pdf ↓
-              </a>
+              <div className="flex items-center gap-4 justify-self-start">
+                <a href={FIRST_SNOW_PDF} download className="flex min-h-11 items-center opacity-60">
+                  pdf ↓
+                </a>
+                <button
+                  type="button"
+                  onClick={toggleSound}
+                  aria-pressed={sound}
+                  className={`min-h-11 cursor-pointer hover:opacity-100 ${sound ? 'opacity-60' : 'line-through opacity-40'}`}
+                >
+                  sound
+                </button>
+              </div>
               <div className="flex items-center gap-1">
                 <button ref={prev} type="button" onClick={() => turn.current?.prev()} aria-label="previous page" className={arrow}>
                   <svg viewBox="0 0 18 18" aria-hidden="true" className="h-[18px] w-[18px] fill-none stroke-current">
@@ -404,6 +482,8 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
                 close
               </button>
             </div>
+            {/* the house music waits outside while the room sounds */}
+            {sound ? <Silence /> : null}
           </div>,
           document.body,
         )
@@ -414,17 +494,23 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
       <div className="flex min-w-0 flex-col gap-3">
         <button
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={openBook}
           aria-label={`open · ${title}`}
-          className="group relative aspect-[3/4] w-full cursor-pointer overflow-hidden"
-          style={{ backgroundColor: '#000' }}
+          className="group relative aspect-[4/3] w-full cursor-pointer overflow-hidden"
+          style={{ backgroundColor: '#0b0a0a', backgroundImage: ROOM_LIGHT }}
         >
-          {/* the cover of the book, as it lies in the dark */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={PAGES[0].src} alt="" className="absolute inset-x-0 top-1/2 block w-full -translate-y-1/2" />
+          <style>{`.sc-snow-lying::before { content: ""; position: absolute; inset: 0; pointer-events: none; ${COVER_SHEEN} }`}</style>
           <canvas ref={coverSnow} aria-hidden="true" className="absolute inset-0 h-full w-full" />
+          {/* the closed book, lying in the dim room */}
           <span
-            className="absolute inset-x-0 bottom-8 text-center text-nav opacity-60 transition-opacity group-hover:opacity-90"
+            className="sc-snow-lying absolute top-[46%] left-1/2 block w-[76%] -translate-x-1/2 -translate-y-1/2 transition-transform duration-700 ease-out group-hover:-translate-y-[53%]"
+            style={{ boxShadow: '0 22px 50px rgba(0, 0, 0, .65)' }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={PAGES[0].src} alt="" className="block w-full" />
+          </span>
+          <span
+            className="absolute inset-x-0 bottom-4 text-center text-nav opacity-60 transition-opacity group-hover:opacity-90"
             style={{ color: LIGHT }}
           >
             {touch ? 'tap to open' : 'click to open'}
@@ -442,10 +528,13 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => setOpen(true)}
+              onClick={openBook}
               className="min-h-11 cursor-pointer rounded-full bg-fg px-[22px] text-nav text-bg"
             >
               open the book
+            </button>
+            <button type="button" onClick={toggleSound} aria-pressed={sound} className={chip}>
+              {sound ? 'with sound' : 'in silence'}
             </button>
             <a href={FIRST_SNOW_PDF} download className={chip}>
               receive the pdf

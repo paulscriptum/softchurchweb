@@ -165,3 +165,189 @@ export function snowfall(canvas: HTMLCanvasElement, snow: Snow, calm: boolean): 
     document.removeEventListener('visibilitychange', onVisibility);
   };
 }
+
+/** The room is dim, not black: a little light falls where the book lies, so its dark cover can be seen. */
+export const ROOM_LIGHT = 'radial-gradient(110% 85% at 50% 44%, #26221f 0%, #131110 48%, #070606 100%)';
+
+export interface SnowSound {
+  /** paper turning; a cover is heavier than a page */
+  turn(cover?: boolean): void;
+  end(): void;
+}
+
+/**
+ * The sound of the room, made on the spot: muffled air, a cold open chord that never stands still,
+ * and now and then one soft note, like a flake landing.
+ */
+export function snowSound(ctx: AudioContext): SnowSound {
+  const sources: AudioScheduledSourceNode[] = [];
+  const master = ctx.createGain();
+  master.gain.value = 0;
+  master.connect(ctx.destination);
+  // the room itself stays under the paper
+  const bed = ctx.createGain();
+  bed.gain.value = 0.5;
+  bed.connect(master);
+  // a little room around every sound
+  const echo = ctx.createDelay(1.5);
+  echo.delayTime.value = 0.61;
+  const back = ctx.createGain();
+  back.gain.value = 0.42;
+  const dull = ctx.createBiquadFilter();
+  dull.type = 'lowpass';
+  dull.frequency.value = 1800;
+  echo.connect(dull).connect(back);
+  back.connect(echo);
+  back.connect(bed);
+
+  const noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+
+  // air: snow swallows the high sounds, what is left is a low breath that comes and goes
+  const air = ctx.createBufferSource();
+  air.buffer = noise;
+  air.loop = true;
+  const low = ctx.createBiquadFilter();
+  low.type = 'lowpass';
+  low.frequency.value = 420;
+  low.Q.value = 0.3;
+  const airLevel = ctx.createGain();
+  airLevel.gain.value = 0.42;
+  const gust = ctx.createOscillator();
+  gust.frequency.value = 0.043;
+  const gustDepth = ctx.createGain();
+  gustDepth.gain.value = 0.2;
+  gust.connect(gustDepth).connect(airLevel.gain);
+  const drift = ctx.createOscillator();
+  drift.frequency.value = 0.029;
+  const driftDepth = ctx.createGain();
+  driftDepth.gain.value = 160;
+  drift.connect(driftDepth).connect(low.frequency);
+  air.connect(low).connect(airLevel).connect(bed);
+  // a thinner hiss on top, for small speakers that cannot play the low breath
+  const thin = ctx.createBiquadFilter();
+  thin.type = 'bandpass';
+  thin.frequency.value = 1300;
+  thin.Q.value = 0.5;
+  const thinLevel = ctx.createGain();
+  thinLevel.gain.value = 0.05;
+  const thinGust = ctx.createGain();
+  thinGust.gain.value = 0.025;
+  gust.connect(thinGust).connect(thinLevel.gain);
+  air.connect(thin).connect(thinLevel).connect(bed);
+  air.start();
+  gust.start();
+  drift.start();
+  sources.push(air, gust, drift);
+
+  // the chord: d, open and bright, each voice swaying on its own
+  const pad = ctx.createBiquadFilter();
+  pad.type = 'lowpass';
+  pad.frequency.value = 1500;
+  pad.connect(bed);
+  pad.connect(echo);
+  [
+    [146.83, 0.05],
+    [220, 0.045],
+    [293.66, 0.04],
+    [294.5, 0.03],
+    [369.99, 0.028],
+    [440.4, 0.026],
+    [659.25, 0.014],
+  ].forEach(([frequency, amp], i) => {
+    const voice = ctx.createOscillator();
+    voice.type = 'sine';
+    voice.frequency.value = frequency;
+    const level = ctx.createGain();
+    level.gain.value = amp;
+    const sway = ctx.createOscillator();
+    sway.frequency.value = 0.027 + 0.013 * i;
+    const depth = ctx.createGain();
+    depth.gain.value = amp * 0.7;
+    sway.connect(depth).connect(level.gain);
+    voice.connect(level).connect(pad);
+    voice.start();
+    sway.start();
+    sources.push(voice, sway);
+  });
+
+  // flakes: one soft high note at a time, never in a hurry
+  const NOTES = [587.33, 659.25, 739.99, 880, 987.77, 1174.66, 1318.51];
+  let ended = false;
+  let timer = 0;
+  const flake = () => {
+    if (ended) return;
+    const now = ctx.currentTime;
+    const note = ctx.createOscillator();
+    note.type = 'sine';
+    note.frequency.value = NOTES[Math.floor(Math.random() * NOTES.length)];
+    const level = ctx.createGain();
+    const loud = 0.04 + Math.random() * 0.05;
+    level.gain.setValueAtTime(0, now);
+    level.gain.linearRampToValueAtTime(loud, now + 0.02);
+    level.gain.exponentialRampToValueAtTime(0.0001, now + 4.5);
+    note.connect(level);
+    level.connect(bed);
+    level.connect(echo);
+    note.start(now);
+    note.stop(now + 4.6);
+    timer = window.setTimeout(flake, 3500 + Math.random() * 7500);
+  };
+  timer = window.setTimeout(flake, 2500);
+
+  master.gain.setTargetAtTime(1, ctx.currentTime, 1.4);
+
+  return {
+    turn(cover = false) {
+      if (ended) return;
+      const now = ctx.currentTime;
+      const length = cover ? 0.95 : 0.8;
+      // paper: a breath of noise that rises as the page lifts and settles as it lands
+      const paper = ctx.createBufferSource();
+      paper.buffer = noise;
+      paper.playbackRate.value = 0.85 + Math.random() * 0.3;
+      const band = ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.Q.value = 0.7;
+      const from = (cover ? 600 : 900) * (0.9 + Math.random() * 0.2);
+      band.frequency.setValueAtTime(from, now);
+      band.frequency.exponentialRampToValueAtTime(from * 3.4, now + length * 0.45);
+      band.frequency.exponentialRampToValueAtTime(from * 1.5, now + length);
+      const level = ctx.createGain();
+      const loud = cover ? 0.75 : 0.6;
+      level.gain.setValueAtTime(0, now);
+      level.gain.linearRampToValueAtTime(loud, now + length * 0.22);
+      level.gain.linearRampToValueAtTime(loud * 0.35, now + length * 0.55);
+      level.gain.linearRampToValueAtTime(loud * 0.7, now + length * 0.78);
+      level.gain.exponentialRampToValueAtTime(0.0001, now + length);
+      paper.connect(band).connect(level);
+      level.connect(master);
+      level.connect(echo);
+      paper.start(now, Math.random() * 1.5, length + 0.05);
+      // it lands: a small soft knock, deeper for the cover
+      const knock = ctx.createOscillator();
+      knock.type = 'sine';
+      const at = now + length * 0.82;
+      knock.frequency.setValueAtTime(cover ? 110 : 150, at);
+      knock.frequency.exponentialRampToValueAtTime(cover ? 55 : 80, at + 0.12);
+      const thud = ctx.createGain();
+      thud.gain.setValueAtTime(0, at);
+      thud.gain.linearRampToValueAtTime(cover ? 0.22 : 0.09, at + 0.01);
+      thud.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
+      knock.connect(thud).connect(master);
+      knock.start(at);
+      knock.stop(at + 0.25);
+    },
+    end() {
+      if (ended) return;
+      ended = true;
+      window.clearTimeout(timer);
+      const now = ctx.currentTime;
+      master.gain.cancelScheduledValues(now);
+      master.gain.setTargetAtTime(0, now, 0.12);
+      sources.forEach((source) => source.stop(now + 0.9));
+      window.setTimeout(() => master.disconnect(), 1200);
+    },
+  };
+}

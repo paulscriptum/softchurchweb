@@ -64,7 +64,7 @@ export const seedArtifacts: ArtifactRecord[] = [
     kind: 'offering',
     type: 'object',
     title: 'first snow',
-    image: '/objects/005/first-snow.jpg',
+    image: '/objects/005/first-snow-book.jpg',
     alt: 'pages of a small book of snow paintings, lying on pale paper',
     status: 'auto',
     tool: 'first-snow',

@@ -3,15 +3,15 @@
 export const FIRST_SNOW_ID = '005';
 export const FIRST_SNOW_META = 'a small book · nine paintings of snow';
 export const FIRST_SNOW_NOTE = 'free. no email asked.';
-export const FIRST_SNOW_OG = '/objects/005/og.jpg';
-export const FIRST_SNOW_PDF = '/objects/005/first-snow.pdf';
+export const FIRST_SNOW_OG = '/objects/005/og-book.jpg';
+export const FIRST_SNOW_PDF = '/objects/005/first-snow-book.pdf';
 
 /** The book is a5, standing upright. Width over height of one page. */
 export const PAGE_RATIO = 148 / 210;
 /** The cover's own paper, a shade whiter than the pages inside. */
 export const COVER_PAPER = '#f7f5f0';
 
-const page = (file: string, alt: string, note = alt) => ({ src: `/objects/005/pages/${file}`, alt, note });
+const page = (file: string, alt: string, note = alt) => ({ src: `/objects/005/book/${file}`, alt, note });
 
 /**
  * The pages in order. `alt` is what each page says, for those who cannot see it.

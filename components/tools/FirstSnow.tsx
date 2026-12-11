@@ -59,7 +59,7 @@ const ROOM_CSS = `
   .sc-snow-page.sc-snow-cover { background: ${COVER_PAPER} }
   .sc-snow-page.sc-snow-cover, .sc-snow-page.sc-snow-back { box-shadow: 0 22px 60px rgba(0, 0, 0, .55) }
   .sc-snow-cover::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; ${COVER_SHEEN} }
-  .sc-snow-page img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; pointer-events: none }
+  .sc-snow-page img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; pointer-events: none }
   .sc-snow-spread .sc-snow-left::after, .sc-snow-spread .sc-snow-right::after { content: ""; position: absolute; inset: 0; pointer-events: none }
   .sc-snow-spread .sc-snow-left::after { background: linear-gradient(to left, rgba(40, 30, 20, .16), rgba(40, 30, 20, 0) 9%) }
   .sc-snow-spread .sc-snow-right::after { background: linear-gradient(to right, rgba(40, 30, 20, .13), rgba(40, 30, 20, 0) 7%) }
@@ -451,7 +451,7 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
               }}
             >
               <div className="flex items-center gap-4 justify-self-start">
-                <a href={FIRST_SNOW_PDF} download className="flex min-h-11 items-center opacity-60">
+                <a href={FIRST_SNOW_PDF} download="first-snow.pdf" className="flex min-h-11 items-center opacity-60">
                   pdf ↓
                 </a>
                 <button
@@ -537,7 +537,7 @@ export function FirstSnow({ title, intro }: { title: string; intro: ReactNode })
             <button type="button" onClick={toggleSound} aria-pressed={sound} className={chip}>
               {sound ? 'with sound' : 'in silence'}
             </button>
-            <a href={FIRST_SNOW_PDF} download className={chip}>
+            <a href={FIRST_SNOW_PDF} download="first-snow.pdf" className={chip}>
               receive the pdf
             </a>
           </div>

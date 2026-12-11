@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { Footer } from '@/components/Footer';
 import { Header } from '@/components/Header';
 import { Hero } from '@/components/Hero';
@@ -7,7 +8,10 @@ import { Manifesto } from '@/components/Manifesto';
 import { ObjectsGrid } from '@/components/ObjectsGrid';
 import { Statements } from '@/components/Statements';
 import { getManifesto, getSiteData, getStatements } from '@/lib/data';
+import { openedObjects } from '@/lib/public-objects';
 import { siteLd } from '@/lib/structured-data';
+
+export const metadata: Metadata = { alternates: { canonical: '/' } };
 
 export default async function Home() {
   const [site, statements, manifesto] = await Promise.all([
@@ -18,7 +22,7 @@ export default async function Home() {
 
   return (
     <>
-      <JsonLd data={siteLd(site.settings)} />
+      <JsonLd data={siteLd(site.settings, openedObjects(site.artifacts, site.renderedAt, site.settings))} />
       <Header />
       <main>
         <Hero settings={site.settings} renderedAt={site.renderedAt} />

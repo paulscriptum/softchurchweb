@@ -2,7 +2,12 @@ import type { Metadata } from 'next';
 import { QuietPage } from '@/components/QuietPage';
 import { getSiteData } from '@/lib/data';
 
-export const metadata: Metadata = { title: 'privacy' };
+export const metadata: Metadata = {
+  title: 'privacy',
+  description: 'what soft.church keeps when you leave an address, and how to leave again.',
+  alternates: { canonical: '/privacy' },
+  openGraph: { title: 'privacy · soft.church', description: 'what soft.church keeps when you leave an address, and how to leave again.', url: '/privacy' },
+};
 
 export default async function PrivacyPage() {
   const { settings } = await getSiteData();

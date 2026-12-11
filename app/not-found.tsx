@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BlurDot } from '@/components/BlurDot';
 
-export const metadata: Metadata = { title: 'nothing is kept here' };
+export const metadata: Metadata = { title: 'nothing is kept here', robots: { index: false, follow: true } };
 
 export default function NotFound() {
   return (

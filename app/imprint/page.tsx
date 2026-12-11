@@ -3,7 +3,12 @@ import { QuietPage } from '@/components/QuietPage';
 import { CURATOR_NAME, CURATOR_URL, INSTAGRAM_HANDLE } from '@/config/site';
 import { getSiteData } from '@/lib/data';
 
-export const metadata: Metadata = { title: 'imprint' };
+export const metadata: Metadata = {
+  title: 'imprint',
+  description: 'who keeps soft.church, an independent art project, and how to reach them.',
+  alternates: { canonical: '/imprint' },
+  openGraph: { title: 'imprint · soft.church', description: 'who keeps soft.church, an independent art project, and how to reach them.', url: '/imprint' },
+};
 
 export default async function ImprintPage() {
   const { settings } = await getSiteData();

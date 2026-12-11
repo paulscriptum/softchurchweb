@@ -9,15 +9,16 @@ import { Silence } from '@/components/Sound';
 import { JsonLd } from '@/components/JsonLd';
 import { ObjectDetail } from '@/components/ObjectDetail';
 import { ObjectWaiting } from '@/components/ObjectWaiting';
-import { SITE_NAME, SITE_URL } from '@/config/site';
+import { CURATOR_URL, SITE_NAME, SITE_URL } from '@/config/site';
 import { seedArtifacts } from '@/content/artifacts';
 import type { ArtifactRecord } from '@/content/types';
 import { objectPath, resolveArtifact, serviceLine } from '@/lib/artifact';
 import { getSiteData } from '@/lib/data';
 import { pad3 } from '@/lib/format';
-import { QUIET_HOUR_ID, QUIET_HOUR_OG } from '@/lib/quiet-hour';
-import { SMALL_THINGS_ID, SMALL_THINGS_OG } from '@/lib/small-things';
-import { BE_STILL_ID, BE_STILL_OG } from '@/lib/be-still';
+import { QUIET_HOUR_ID } from '@/lib/quiet-hour';
+import { SMALL_THINGS_ID } from '@/lib/small-things';
+import { BE_STILL_ID } from '@/lib/be-still';
+import { objectShareImage } from '@/lib/public-objects';
 import { MINUTE } from '@/lib/schedule';
 import { creativeWorkLd } from '@/lib/structured-data';
 
@@ -88,17 +89,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const url = canonicalUrl(published);
   const waiting = resolved.status === 'upcoming';
   const description = waiting ? waitingDescription(published) : openDescription(published);
-  const images = waiting
-    ? [SHARED_OG]
-    : published.id === QUIET_HOUR_ID
-      ? [{ url: QUIET_HOUR_OG, width: 1200, height: 630, alt: published.alt }]
-      : published.id === SMALL_THINGS_ID
-        ? [{ url: SMALL_THINGS_OG, width: 1200, height: 630, alt: published.alt }]
-        : published.id === BE_STILL_ID
-          ? [{ url: BE_STILL_OG, width: 1200, height: 630, alt: published.alt }]
-          : published.image
-        ? [{ url: published.image, width: 600, height: 1300, alt: published.alt }]
-        : [SHARED_OG];
+  const share = objectShareImage(published);
+  const images = waiting || !share ? [SHARED_OG] : [{ ...share, alt: published.alt }];
+  const publishedTime = new Date(resolved.opensAt).toISOString();
 
   return {
     title: { absolute: title },
@@ -112,6 +105,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       siteName: SITE_NAME,
       type: 'article',
       images,
+      ...(waiting ? {} : { publishedTime, authors: [CURATOR_URL] }),
     },
     twitter: {
       card: 'summary_large_image',

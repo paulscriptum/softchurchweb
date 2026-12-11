@@ -16,7 +16,8 @@ export const metadata: Metadata = {
   applicationName: SITE_NAME,
   authors: [{ name: CURATOR_NAME, url: CURATOR_URL }],
   creator: CURATOR_NAME,
-  alternates: { canonical: '/' },
+  category: 'art',
+  publisher: CURATOR_NAME,
   formatDetection: { telephone: false, email: false, address: false },
   icons: {
     icon: [
@@ -32,6 +33,7 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     type: 'website',
     locale: 'en_US',
+    images: [{ url: '/opengraph-image', width: 1200, height: 630, alt: 'soft.church: a soft blurred dot above the words a quiet house for given things' }],
   },
   twitter: {
     card: 'summary_large_image',
@@ -58,6 +60,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
     <html lang="en" data-theme="light" className={brandFont.variable} suppressHydrationWarning>
       <head>
         <ThemeScript />
+        <link rel="alternate" type="text/plain" title="soft.church for language models" href="/llms.txt" />
       </head>
       <body className="antialiased">
         <SoundProvider>{children}</SoundProvider>

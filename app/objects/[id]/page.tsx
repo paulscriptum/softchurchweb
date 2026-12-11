@@ -10,7 +10,7 @@ import { SITE_NAME } from '@/config/site';
 import { seedArtifacts } from '@/content/artifacts';
 import { isAdmin } from '@/lib/auth';
 import { getSiteData, readSiteData } from '@/lib/data';
-import { objectPath, serviceLine } from '@/lib/artifact';
+import { objectPath } from '@/lib/artifact';
 import { pad3 } from '@/lib/format';
 import { creativeWorkLd } from '@/lib/structured-data';
 
@@ -43,19 +43,9 @@ export async function generateMetadata({ params }: PageProps<'/objects/[id]'>): 
     artifacts.find((artifact) => artifact.id === id) ??
     (/^\d{1,3}$/.test(id) ? artifacts.find((artifact) => pad3(artifact.service) === pad3(Number(id))) : undefined);
   if (published) permanentRedirect(objectPath(published));
-  const a = artifacts.find((x) => x.id === id);
-  if (!a) return { title: 'nothing is kept here', robots: { index: false, follow: false } };
-
-  const title = `${a.title} · ${SITE_NAME}`;
-  const description = a.description?.split(/\n\s*\n/)[0].slice(0, 160) || `${serviceLine(a)} · ${a.alt}`;
-  const images = a.image ? [{ url: a.image, width: 600, height: 1300, alt: a.alt }] : undefined;
-  return {
-    title: { absolute: title },
-    description,
-    alternates: { canonical: objectPath(a) },
-    openGraph: { title, description, url: objectPath(a), siteName: SITE_NAME, type: 'article', images },
-    twitter: { card: a.image ? 'summary_large_image' : 'summary', title, description },
-  };
+  // Anything else here is a draft or nothing: its name and words stay off the page head,
+  // so a draft is never shared or indexed before its sunday.
+  return { title: { absolute: SITE_NAME }, robots: { index: false, follow: false } };
 }
 
 async function Detail({ params }: Pick<PageProps<'/objects/[id]'>, 'params'>) {

@@ -70,8 +70,7 @@ export const seedArtifacts: ArtifactRecord[] = [
     tool: 'first-snow',
     description:
       'a small book for the first snow.\n\nthis week it snowed in berlin. nine paintings of snow and a few quiet lines: leaf through it here, or print it. the last page shows how to cut your own snowflake.',
-    // waits in the admin's drafts until the keeper publishes it
-    draft: true,
+    draft: false,
   },
   {
     id: 'melting-dot',

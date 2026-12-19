@@ -73,6 +73,20 @@ export const seedArtifacts: ArtifactRecord[] = [
     draft: false,
   },
   {
+    id: '006',
+    service: 6,
+    kind: 'offering',
+    type: 'object',
+    title: 'thank you',
+    image: '/objects/006/thank-you-plate.jpg',
+    alt: 'pale sand on a dark steel plate, gathered into a circle crossed by two lines',
+    status: 'auto',
+    tool: 'thank-you',
+    description:
+      'a minute of thanks.\n\na steel plate covered in scattered sand. name one thing you are thankful for, in writing or out loud, and the plate sounds: the sand leaves what shakes and gathers where it is still. three thanks, three notes, three shapes. nothing is kept, here or anywhere: it stays in you.\n\nyou don\u2019t have to know who you are thanking. it is heard.',
+    draft: true,
+  },
+  {
     id: 'melting-dot',
     service: 2,
     kind: 'keeping',

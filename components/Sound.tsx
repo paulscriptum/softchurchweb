@@ -156,7 +156,11 @@ export function SoundProvider({ children }: { children: ReactNode }) {
             gestures.forEach((type) => window.removeEventListener(type, startOnGesture));
         });
         // PLAY also fires for attempts the browser then blocks; only progress proves sound.
-        widget.bind(PLAY_PROGRESS, () => removeGesture());
+        widget.bind(PLAY_PROGRESS, () => {
+          removeGesture();
+          // a room asked for quiet while the player was still starting: it stops here, whatever it missed
+          if (!allowedRef.current) widget.pause();
+        });
         widget.bind(PLAY, () => {
           if (!allowedRef.current) widget.pause();
         });

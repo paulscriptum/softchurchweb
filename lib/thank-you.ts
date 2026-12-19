@@ -670,7 +670,7 @@ export function plate(canvas: HTMLCanvasElement, cover = false, family = 'system
       shakeUntil = performance.now() / 1000 + 1.1;
     },
     level() {
-      return shakeUntil > performance.now() / 1000 ? 0.7 : Math.max(amp, flow * 0.45);
+      return shakeUntil > performance.now() / 1000 ? 0.7 : Math.max(amp, flow * 0.3);
     },
     stop() {
       cancelAnimationFrame(frame);
@@ -807,7 +807,7 @@ function grains(ctx: AudioContext, seconds: number): AudioBuffer {
   const data = buffer.getChannelData(0);
   let env = 0;
   for (let i = 0; i < length; i++) {
-    if (Math.random() < 0.0016) env = 0.4 + Math.random() * 0.6;
+    if (Math.random() < 0.004) env = 0.25 + Math.random() * 0.35;
     env *= 0.985;
     data[i] = (Math.random() * 2 - 1) * (env + 0.04);
   }
@@ -861,6 +861,34 @@ export function soundscape(ctx: AudioContext): Soundscape {
   room.start();
   sources.push(room);
 
+  // the room's own air: a low d and its fifth, slowly breathing, far under the plate's notes
+  const air = ctx.createGain();
+  air.gain.setValueAtTime(0, start);
+  air.gain.linearRampToValueAtTime(1, start + 6);
+  const airLow = ctx.createBiquadFilter();
+  airLow.type = 'lowpass';
+  airLow.frequency.value = 700;
+  air.connect(airLow).connect(bus);
+  for (const [freq, level, beat] of [
+    [73.42, 0.034, 0.07],
+    [110, 0.02, 0.05],
+    [146.83, 0.016, 0.11],
+    [220, 0.007, 0.09],
+    [293.66, 0.004, 0.13],
+  ] as const) {
+    for (const side of [-1, 1]) {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      // two voices a hair apart: the tone swells and thins by itself
+      o.frequency.value = freq + side * beat;
+      const g = ctx.createGain();
+      g.gain.value = level;
+      o.connect(g).connect(air);
+      o.start();
+      sources.push(o);
+    }
+  }
+
   // the sand on the steel, always running, opened by how much it moves
   const sandBuffer = grains(ctx, 2.5);
   const sandSource = ctx.createBufferSource();
@@ -871,7 +899,11 @@ export function soundscape(ctx: AudioContext): Soundscape {
   sandHigh.frequency.value = 2400;
   const sandGain = ctx.createGain();
   sandGain.gain.value = 0;
-  sandSource.connect(sandHigh).connect(sandGain).connect(bus);
+  // soft, like sand heard from across a table, not a crackle in the ear
+  const sandSoft = ctx.createBiquadFilter();
+  sandSoft.type = 'lowpass';
+  sandSoft.frequency.value = 5200;
+  sandSource.connect(sandHigh).connect(sandSoft).connect(sandGain).connect(bus);
   sandSource.start();
   sources.push(sandSource);
 
@@ -928,7 +960,7 @@ export function soundscape(ctx: AudioContext): Soundscape {
       band.frequency.value = 3200 + Math.random() * 2400;
       band.Q.value = 3;
       const g = ctx.createGain();
-      g.gain.setValueAtTime(0.09, now);
+      g.gain.setValueAtTime(0.028, now);
       g.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
       tick.connect(band).connect(g).connect(bus);
       tick.start(now, Math.random() * 2);
@@ -945,7 +977,7 @@ export function soundscape(ctx: AudioContext): Soundscape {
     },
     sand(level) {
       const now = ctx.currentTime;
-      const want = level < 0.004 ? 0 : clamp(level) * 0.22;
+      const want = level < 0.004 ? 0 : clamp(level) * 0.06;
       // nothing new to say: no new event, so they do not pile up over the minutes
       if (want === sandAt) return;
       sandAt = want;
@@ -965,7 +997,7 @@ export function soundscape(ctx: AudioContext): Soundscape {
       high.frequency.value = 1800;
       const g = ctx.createGain();
       g.gain.setValueAtTime(0, now);
-      g.gain.linearRampToValueAtTime(0.4, now + 0.08);
+      g.gain.linearRampToValueAtTime(0.16, now + 0.08);
       g.gain.exponentialRampToValueAtTime(0.0001, now + 1.3);
       s.connect(high).connect(g).connect(bus);
       s.start(now);

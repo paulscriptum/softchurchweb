@@ -1,23 +1,25 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type PointerEvent, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { releaseSound, unlockSound } from '@/lib/be-still';
 import {
   ASKS,
   CLOUD_AT,
+  CLOUD_BOTTOM,
+  CLOUD_TOP,
+  CREAM,
   INK,
   MAX_LENGTH,
-  PAPER,
   SCATTER_MS,
   SOURCE,
   THANKS,
   THANK_YOU_NOTE,
-  chime,
-  chord,
-  cloud,
   cloudRadius,
-  type Cloud,
+  sky,
+  soundscape,
+  type Sky,
+  type Soundscape,
 } from '@/lib/thank-you';
 import { Silence } from '../Sound';
 import { WitnessForm } from '../WitnessForm';
@@ -28,8 +30,22 @@ const chip =
 const noSubscribe = () => () => {};
 const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 
+/** A fine grain over the sky, so the light does not band. */
+const GRAIN =
+  "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0.55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>\")";
+
+function Grain() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0"
+      style={{ backgroundImage: GRAIN, opacity: 0.16, mixBlendMode: 'overlay' }}
+    />
+  );
+}
+
 /** The size of the words as they are written, and so of the dust they fall into. */
-const WRITTEN_PX = 24;
+const WRITTEN_PX = 23;
 
 function brandFamily(): string {
   return getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
@@ -49,10 +65,11 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
   const [source, setSource] = useState(false);
 
   const room = useRef<HTMLDivElement>(null);
-  const sky = useRef<HTMLCanvasElement>(null);
+  const heaven = useRef<HTMLCanvasElement>(null);
   const cover = useRef<HTMLCanvasElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const dust = useRef<Cloud | null>(null);
+  const dust = useRef<Sky | null>(null);
+  const voice = useRef<Soundscape | null>(null);
   const audio = useRef<AudioContext | null>(null);
   const timers = useRef<number[]>([]);
 
@@ -70,6 +87,7 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
   useEffect(
     () => () => {
       timers.current.forEach((t) => window.clearTimeout(t));
+      voice.current?.end();
       releaseSound();
     },
     [],
@@ -78,14 +96,14 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
   // the cover is a cloud too, alive while nobody is inside
   useEffect(() => {
     if (open || !cover.current) return;
-    const quiet = cloud(cover.current, brandFamily(), true);
+    const quiet = sky(cover.current, brandFamily(), true);
     return () => quiet.stop();
   }, [open]);
 
   // the room's own cloud
   useEffect(() => {
-    if (!open || !sky.current) return;
-    const mine = cloud(sky.current, brandFamily());
+    if (!open || !heaven.current) return;
+    const mine = sky(heaven.current, brandFamily());
     dust.current = mine;
     return () => {
       mine.stop();
@@ -94,9 +112,6 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
   }, [open]);
 
   const asking = open && step < THANKS && !busy;
-  useEffect(() => {
-    dust.current?.part(asking);
-  }, [asking]);
 
   // nothing else on the page should move while the room is open
   useEffect(() => {
@@ -119,7 +134,9 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
       el.style.height = `${view ? view.height : window.innerHeight}px`;
       el.style.top = `${view ? view.offsetTop : 0}px`;
       // the question stands above the cloud and the button below it: only the words are inside
-      el.style.setProperty('--cloud', `${Math.round(cloudRadius(el.clientWidth, el.clientHeight) * 0.7 + 20)}px`);
+      const r = cloudRadius(el.clientWidth, el.clientHeight);
+      el.style.setProperty('--above', `${Math.round(r * CLOUD_TOP + 18)}px`);
+      el.style.setProperty('--below', `${Math.round(r * CLOUD_BOTTOM + 18)}px`);
     };
     fit();
     view?.addEventListener('resize', fit);
@@ -155,11 +172,14 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
       setOpen(true);
     });
     field.current?.focus({ preventScroll: true });
+    voice.current?.end();
+    voice.current = null;
     if (sound) {
       try {
         audio.current ??= new AudioContext();
         unlockSound(audio.current);
         void audio.current.resume().catch(() => undefined);
+        voice.current = soundscape(audio.current);
       } catch {
         audio.current = null;
       }
@@ -168,6 +188,8 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
 
   function close() {
     forget();
+    voice.current?.end();
+    voice.current = null;
     releaseSound();
     setOpen(false);
     setBusy(false);
@@ -188,26 +210,34 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
     dust.current?.scatter(text, at.left - frame.left + at.width / 2, at.top - frame.top + at.height / 2, WRITTEN_PX);
     setValue('');
     setBusy(true);
-    const voice = sound ? audio.current : null;
-    if (voice && !last) later(() => chime(voice, index), 350);
+    dust.current?.setStep(index + 1);
+    const v = voice.current;
+    v?.scatter();
+    v?.warmth((index + 1) / THANKS);
+    if (v && !last) later(() => v.bell(index), 700);
     if (last) {
       input.blur();
       later(() => {
         setStep(THANKS);
         setBusy(false);
       }, 1200);
-      // the whole cloud says it once, in the dust it was given, and lets go
+      // everything the cloud was given says it once, in light, and lets go
       later(() => {
-        dust.current?.write('thank you.');
-        if (voice) chord(voice);
-      }, 2400);
-      later(() => dust.current?.release(), 10_500);
+        dust.current?.finale('thank you.');
+        v?.finale();
+      }, 2600);
+      later(() => dust.current?.release(), 11_000);
     } else {
       later(() => {
         setStep(index + 1);
         setBusy(false);
       }, SCATTER_MS);
     }
+  }
+
+  function type(e: ChangeEvent<HTMLInputElement>) {
+    if (e.target.value.length > value.length) voice.current?.key();
+    setValue(e.target.value);
   }
 
   function pass(e: PointerEvent<HTMLDivElement>) {
@@ -226,14 +256,16 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
             onPointerMove={pass}
             onPointerLeave={() => dust.current?.touch(null)}
             className="fixed inset-x-0 top-0 z-[100] h-[100dvh] overflow-hidden"
-            style={{ backgroundColor: PAPER, color: INK }}
+            style={{ backgroundColor: '#3a4274', color: INK }}
           >
-            <canvas ref={sky} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
+            <canvas ref={heaven} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
+            <Grain />
 
             <button
               type="button"
               onClick={close}
-              className="absolute top-3 right-4 z-10 min-h-11 cursor-pointer px-2 text-meta opacity-50 hover:opacity-90"
+              className="absolute top-3 right-4 z-10 min-h-11 cursor-pointer px-2 text-meta opacity-60 hover:opacity-100"
+              style={{ color: CREAM }}
             >
               close
             </button>
@@ -247,8 +279,8 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
               >
                 <label
                   htmlFor="thank-you-field"
-                  className="absolute inset-x-4 bottom-full block text-nav"
-                  style={{ marginBottom: 'calc(var(--cloud, 120px) - 22px)', opacity: asking ? 0.7 : 0, transition: asking ? 'opacity 1.6s ease' : 'opacity 0.3s ease' }}
+                  className="absolute inset-x-4 bottom-full block text-nav tracking-wide"
+                  style={{ color: CREAM, textShadow: '0 1px 12px rgba(40,40,80,0.35)', marginBottom: 'calc(var(--above, 120px) - 22px)', opacity: asking ? 0.92 : 0, transition: asking ? 'opacity 1.6s ease' : 'opacity 0.3s ease' }}
                 >
                   <span key={step} className="block" style={{ animation: 'sc-thanks-in 1.6s ease both' }}>
                     {ASKS[Math.min(step, THANKS - 1)]}
@@ -259,14 +291,14 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
                   id="thank-you-field"
                   type="text"
                   value={value}
-                  onChange={(e) => setValue(e.target.value)}
+                  onChange={type}
                   maxLength={MAX_LENGTH}
                   autoComplete="off"
                   autoCapitalize="none"
                   spellCheck={false}
                   enterKeyHint="done"
                   aria-describedby="thank-you-kept"
-                  className="mx-auto block w-full max-w-[640px] border-0 bg-transparent py-2 text-center font-light tracking-tight outline-none placeholder:text-current placeholder:opacity-30"
+                  className="mx-auto block w-full max-w-[640px] border-0 bg-transparent py-2 text-center font-light tracking-tight outline-none placeholder:text-current placeholder:opacity-35"
                   style={{ caretColor: 'currentColor', fontSize: WRITTEN_PX }}
                   placeholder={asking ? (touch ? 'write here' : 'write here, then press enter') : ''}
                 />
@@ -274,7 +306,7 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
                   type="submit"
                   disabled={!value.trim() || busy}
                   className="absolute top-full left-1/2 min-h-11 -translate-x-1/2 cursor-pointer rounded-full px-[22px] text-nav disabled:cursor-default"
-                  style={{ marginTop: 'calc(var(--cloud, 120px) - 22px)', background: INK, color: PAPER, opacity: value.trim() && !busy ? 1 : 0, transition: 'opacity 0.5s ease' }}
+                  style={{ marginTop: 'calc(var(--below, 90px) - 22px)', background: INK, color: CREAM, boxShadow: '0 6px 24px rgba(74,56,72,0.25)', opacity: value.trim() && !busy ? 1 : 0, transition: 'opacity 0.5s ease' }}
                 >
                   give thanks
                 </button>
@@ -285,7 +317,10 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
             )}
 
             {done && (
-              <div className="absolute inset-x-0 top-[70%] flex flex-col items-center gap-6 px-6 text-center">
+              <div
+                className="absolute inset-x-0 flex flex-col items-center gap-6 px-6 text-center"
+                style={{ top: `calc(${CLOUD_AT.y * 100}% + var(--below, 90px) + 8px)` }}
+              >
                 <p role="status" className="sr-only">
                   thank you.
                 </p>
@@ -293,7 +328,7 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
                   nothing was kept. it is all in you now.
                 </p>
                 <div className="flex flex-wrap justify-center gap-3" style={{ animation: 'sc-thanks-in 1.8s ease 6.2s both' }}>
-                  <button type="button" onClick={close} className="min-h-11 cursor-pointer rounded-full px-[22px] text-nav" style={{ background: INK, color: PAPER }}>
+                  <button type="button" onClick={close} className="min-h-11 cursor-pointer rounded-full px-[22px] text-nav" style={{ background: INK, color: CREAM }}>
                     close
                   </button>
                   <button type="button" onClick={begin} className="min-h-11 cursor-pointer rounded-full border border-current/30 px-[18px] text-nav">
@@ -335,15 +370,16 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
           onClick={begin}
           aria-label={`begin · ${title}`}
           className="group relative aspect-[3/4] w-full cursor-pointer overflow-hidden"
-          style={{ backgroundColor: PAPER, color: INK }}
+          style={{ backgroundColor: '#8f8bb4', color: INK }}
         >
           <canvas ref={cover} aria-hidden="true" className="absolute inset-0 h-full w-full" />
+          <Grain />
           <span className="absolute inset-x-0 bottom-8 text-center text-nav opacity-60 transition-opacity group-hover:opacity-90">
             {touch ? 'tap to begin' : 'click to begin'}
           </span>
         </button>
         <div className="flex min-h-11 w-full items-center justify-between gap-3 text-meta">
-          <span className="text-muted">three thanks. each one falls apart into the cloud.</span>
+          <span className="text-muted">three thanks. each one breaks into light and the cloud takes it in.</span>
         </div>
       </div>
 
@@ -364,7 +400,7 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
 
         <div className="flex flex-col gap-3 border-t border-line pt-5 text-base text-body">
           <p className="text-meta text-muted">how it goes</p>
-          <p>you write one thing inside the cloud, and it falls apart into it. then another. then one more. it takes about a minute.</p>
+          <p>you write one thing inside the cloud, and it breaks into sparks that the cloud takes in. then another. then one more. it takes about a minute.</p>
           <p className="text-meta text-muted">a good time for it is the end of the day, before sleep.</p>
         </div>
 

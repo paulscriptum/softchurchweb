@@ -79,11 +79,11 @@ export const seedArtifacts: ArtifactRecord[] = [
     type: 'object',
     title: 'thank you',
     image: '/objects/006/thank-you.jpg',
-    alt: 'a soft cloud of fine dust on pale paper, with grains of gold in it',
+    alt: 'a soft white cloud in a dawn sky, with sparks of gold drifting into it',
     status: 'auto',
     tool: 'thank-you',
     description:
-      'a minute of thanks.\n\nname three things you are thankful for today. each one falls apart into a cloud of dust and is gone. nothing is kept, here or anywhere: it stays in you.\n\nyou don\u2019t have to know who you are thanking. it is heard.',
+      'a minute of thanks.\n\nname three things you are thankful for today. each one breaks into light and the cloud takes it in. nothing is kept, here or anywhere: it stays in you.\n\nyou don\u2019t have to know who you are thanking. it is heard.',
     draft: true,
   },
   {

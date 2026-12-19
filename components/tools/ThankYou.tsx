@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type ReactNode, type SyntheticEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { releaseSound, unlockSound } from '@/lib/be-still';
 import {
   ASKS,
   GROUND,
   HOW,
+  LEAD,
   INK,
   MAX_LENGTH,
   PAPER,
@@ -50,9 +51,6 @@ function Grain() {
   );
 }
 
-/** The size of the words as they are written, and so of the sand they fall into. */
-const WRITTEN_PX = 23;
-
 function brandFamily(): string {
   return getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
 }
@@ -77,7 +75,6 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
 
   const room = useRef<HTMLDivElement>(null);
   const steelRef = useRef<HTMLCanvasElement>(null);
-  const airRef = useRef<HTMLCanvasElement>(null);
   const coverRef = useRef<HTMLCanvasElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const meter = useRef<HTMLSpanElement>(null);
@@ -113,14 +110,14 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
   // the cover is a plate too, playing its three shapes in silence while nobody is inside
   useEffect(() => {
     if (open || !coverRef.current) return;
-    const quiet = plate(coverRef.current, null, true);
+    const quiet = plate(coverRef.current, true, brandFamily());
     return () => quiet.stop();
   }, [open]);
 
   // the room's own plate
   useEffect(() => {
-    if (!open || !steelRef.current || !airRef.current) return;
-    const mine = plate(steelRef.current, airRef.current);
+    if (!open || !steelRef.current) return;
+    const mine = plate(steelRef.current);
     sand.current = mine;
     // the sand's hiss follows how much it moves
     const id = window.setInterval(() => voice.current?.sand(mine.level()), 90);
@@ -130,6 +127,16 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
       if (sand.current === mine) sand.current = null;
     };
   }, [open]);
+
+  // what is being written lies on the plate itself, in sand
+  const writing = open && !busy && step < THANKS;
+  useEffect(() => {
+    if (!open || busy || step >= THANKS) return;
+    sand.current?.write(LEAD + value, brandFamily(), way === 'write');
+  }, [open, way, busy, step, value]);
+  useEffect(() => {
+    if (open && !writing) sand.current?.write('', '', false);
+  }, [open, writing]);
 
   // nothing else on the page should move while the room is open
   useEffect(() => {
@@ -152,7 +159,7 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
       const height = view ? view.height : window.innerHeight;
       el.style.height = `${height}px`;
       el.style.top = `${view ? view.offsetTop : 0}px`;
-      const below = 214;
+      const below = 178;
       const side = Math.floor(Math.max(150, Math.min(el.clientWidth - 36, height - below - 64, 540)));
       el.style.setProperty('--plate', `${side}px`);
       el.style.setProperty('--top', `${Math.max(52, Math.round((height - side - below) / 2))}px`);
@@ -259,25 +266,16 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
   function give(e: FormEvent) {
     e.preventDefault();
     const text = value.trim();
-    const input = field.current;
-    const box = room.current;
-    if (!text || busy || done || !input || !box) return;
+    if (!text || busy || done) return;
     const index = step;
-    // the letters crumble into sand where they stand, and fall onto the plate
-    const at = input.getBoundingClientRect();
-    const frame = box.getBoundingClientRect();
-    sand.current?.pour(text, brandFamily(), WRITTEN_PX, at.left - frame.left + at.width / 2, at.top - frame.top + at.height / 2);
-    voice.current?.pour();
-    setValue('');
-    setBusy(true);
-    // once it has landed, the plate sounds
+    // the words are already sand on the plate: the plate sounds, and they come apart into its shape
     // the last one rings a little longer: its shape has the farthest to go
     const ringFor = index + 1 >= THANKS ? RING_S + 1.6 : RING_S;
-    later(() => {
-      sand.current?.ring(index, ringFor);
-      voice.current?.ring(index, ringFor);
-    }, 1100);
-    later(() => settle(index, ringFor), 1100);
+    sand.current?.ring(index, ringFor);
+    voice.current?.ring(index, ringFor);
+    setValue('');
+    setBusy(true);
+    settle(index, ringFor);
   }
 
   async function say() {
@@ -332,6 +330,13 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
     setValue(e.target.value);
   }
 
+  /** The words grow at their end: the plate shows no place in the middle to write. */
+  function toEnd(e: SyntheticEvent<HTMLInputElement>) {
+    const el = e.currentTarget;
+    const end = el.value.length;
+    if (el.selectionStart !== end || el.selectionEnd !== end) el.setSelectionRange(end, end);
+  }
+
   const asking = open && !done && !busy;
   const quiet = { opacity: 0.55 };
 
@@ -352,14 +357,36 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
               close
             </button>
 
-            <div className="absolute inset-x-0 flex flex-col items-center" style={{ top: 'var(--top, 64px)' }}>
+            <form onSubmit={give} autoComplete="off" className="absolute inset-x-0 flex flex-col items-center" style={{ top: 'var(--top, 64px)' }}>
               <div className="relative" style={{ width: 'var(--plate, 320px)', height: 'var(--plate, 320px)', boxShadow: PLATE_SHADOW }}>
                 <canvas ref={steelRef} aria-hidden="true" className="block h-full w-full" />
+                {/* the words are written here, on the plate: the field itself is not seen, the sand shows them */}
+                {!done && (
+                  <input
+                    ref={field}
+                    id="thank-you-field"
+                    type="text"
+                    value={value}
+                    onChange={type}
+                    onSelect={toEnd}
+                    maxLength={MAX_LENGTH}
+                    readOnly={busy}
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    enterKeyHint="done"
+                    aria-describedby="thank-you-kept"
+                    tabIndex={way === 'write' ? 0 : -1}
+                    className="absolute inset-0 block h-full w-full cursor-text border-0 bg-transparent text-center text-[16px] text-transparent outline-none"
+                    style={{ caretColor: 'transparent', opacity: 0, pointerEvents: way === 'write' ? 'auto' : 'none' }}
+                  />
+                )}
               </div>
 
-              <div className="relative mt-7 flex w-full flex-col items-center px-4 text-center" style={{ minHeight: 190 }}>
+              <div className="relative mt-6 flex w-full flex-col items-center px-4 text-center" style={{ minHeight: 150 }}>
                 {!done && (
-                  <form onSubmit={give} autoComplete="off" className="flex w-full flex-col items-center">
+                  <div className="flex w-full flex-col items-center">
                     <label
                       htmlFor="thank-you-field"
                       className="block text-nav tracking-wide"
@@ -370,30 +397,13 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
                       </span>
                     </label>
 
-                    <div className="relative mt-2 flex h-14 w-full max-w-[640px] items-center justify-center">
-                      <input
-                        ref={field}
-                        id="thank-you-field"
-                        type="text"
-                        value={value}
-                        onChange={type}
-                        maxLength={MAX_LENGTH}
-                        autoComplete="off"
-                        autoCapitalize="none"
-                        spellCheck={false}
-                        enterKeyHint="done"
-                        aria-describedby="thank-you-kept"
-                        tabIndex={way === 'write' ? 0 : -1}
-                        className="block w-full border-0 bg-transparent py-2 text-center font-light tracking-tight outline-none placeholder:text-current placeholder:opacity-30"
-                        style={{ caretColor: 'currentColor', fontSize: WRITTEN_PX, opacity: way === 'write' ? 1 : 0, pointerEvents: way === 'write' ? 'auto' : 'none' }}
-                        placeholder={asking ? 'write here' : ''}
-                      />
-                      {way === 'say' && asking && (
+                    {way === 'say' && asking && (
+                      <div className="relative mt-2 flex h-14 w-full items-center justify-center">
                         <button
                           type="button"
                           onClick={say}
                           disabled={listening}
-                          className="absolute inset-y-1 left-1/2 flex -translate-x-1/2 cursor-pointer items-center gap-3 rounded-full px-[22px] text-nav disabled:cursor-default"
+                          className="flex h-12 cursor-pointer items-center gap-3 rounded-full px-[22px] text-nav disabled:cursor-default"
                           style={{ background: listening ? 'transparent' : INK, color: listening ? INK : PAPER, border: `1px solid ${INK}` }}
                         >
                           <span
@@ -404,8 +414,8 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
                           />
                           {listening ? 'listening' : 'say it out loud'}
                         </button>
-                      )}
-                    </div>
+                      </div>
+                    )}
 
                     <div className="mt-2 flex min-h-11 flex-col items-center justify-center gap-1 text-meta">
                       {busy ? (
@@ -421,7 +431,7 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
                           </button>
                         ) : (
                           <>
-                            <span style={quiet}>{touch ? 'write it, then tap done. and listen.' : 'press enter, and listen.'}</span>
+                            <span style={quiet}>{touch ? 'write it on the plate, then tap done.' : 'write it on the plate, then press enter.'}</span>
                             <button type="button" onClick={() => switchTo('say')} className="min-h-9 cursor-pointer underline decoration-current/30 underline-offset-2" style={quiet}>
                               or say it out loud
                             </button>
@@ -442,7 +452,7 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
                     <span id="thank-you-kept" className="sr-only">
                       nothing you write or say is kept, recorded or sent anywhere.
                     </span>
-                  </form>
+                  </div>
                 )}
 
                 {done && (
@@ -482,9 +492,7 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
                   </div>
                 )}
               </div>
-            </div>
-
-            <canvas ref={airRef} aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 h-full w-full" />
+            </form>
           </div>,
           document.body,
         )
@@ -539,8 +547,9 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
         <div className="flex flex-col gap-3 border-t border-line pt-5 text-base text-body">
           <p className="text-meta text-muted">how it goes</p>
           <p>
-            a steel plate, covered in scattered sand. you write one thing you are thankful for, or say it out loud, and the plate sounds. the sand
-            leaves the places that shake and gathers where the plate is still. then another. then one more.
+            a steel plate, covered in scattered sand. you write one thing you are thankful for right on the plate, and the sand gathers into your words. then the plate sounds: the words come
+            apart, and the sand leaves the places that shake and gathers where the plate is still. then another. then one more. you can also say it
+            out loud.
           </p>
           <p className="text-meta text-muted">it takes about two minutes. with your voice, the microphone only hears how loud you are. nothing is recorded.</p>
         </div>

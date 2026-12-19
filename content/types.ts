@@ -17,7 +17,7 @@ export const TOOL_LABELS: Record<ToolId, string> = {
   'small-things': 'seven small things · a week, drawn for you',
   'be-still': 'be still · a game you win by doing nothing',
   'first-snow': 'first snow · a small book of snow, and a snowflake to cut',
-  'thank-you': 'thank you · three thanks that turn into light, nothing kept',
+  'thank-you': 'thank you · three thanks that fall apart into a cloud, nothing kept',
 };
 
 export interface Artifact {

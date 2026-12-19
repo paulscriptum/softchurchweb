@@ -1,9 +1,24 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type PointerEvent, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { releaseSound, unlockSound } from '@/lib/be-still';
-import { ASKS, MAX_LENGTH, RISE_MS, SOURCE, STAGES, THANKS, THANK_YOU_NOTE, chime, chord } from '@/lib/thank-you';
+import {
+  ASKS,
+  CLOUD_AT,
+  INK,
+  MAX_LENGTH,
+  PAPER,
+  SCATTER_MS,
+  SOURCE,
+  THANKS,
+  THANK_YOU_NOTE,
+  chime,
+  chord,
+  cloud,
+  cloudRadius,
+  type Cloud,
+} from '@/lib/thank-you';
 import { Silence } from '../Sound';
 import { WitnessForm } from '../WitnessForm';
 
@@ -13,42 +28,11 @@ const chip =
 const noSubscribe = () => () => {};
 const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 
-/** Thanks that rise on the cover while nobody is inside. They belong to no one. */
-const COVER_LINES = ['the light this morning.', 'a friend who called.', 'warm hands.'];
+/** The size of the words as they are written, and so of the dust they fall into. */
+const WRITTEN_PX = 24;
 
-/** The light itself: a glow and the house's dot, at one place in the room. */
-function Light({ step, top }: { step: number; top: string }) {
-  const stage = STAGES[step];
-  const size = `${stage.dot * 100}vmin`;
-  const reach = `${stage.glow * 100}vmin`;
-  return (
-    <div aria-hidden="true" className="pointer-events-none absolute left-1/2" style={{ top }}>
-      <div
-        className="absolute rounded-full"
-        style={{
-          width: reach,
-          height: reach,
-          left: `calc(${reach} / -2)`,
-          top: `calc(${reach} / -2)`,
-          opacity: stage.glowAlpha,
-          background: 'radial-gradient(circle closest-side, rgb(255 240 214) 0%, rgb(255 240 214 / 0.45) 38%, rgb(255 240 214 / 0) 100%)',
-          transition: 'width 3.2s ease, height 3.2s ease, left 3.2s ease, top 3.2s ease, opacity 3.2s ease',
-        }}
-      />
-      <div
-        className="absolute rounded-full"
-        style={{
-          width: size,
-          height: size,
-          left: `calc(${size} / -2)`,
-          top: `calc(${size} / -2)`,
-          backgroundColor: stage.dotColor,
-          filter: `blur(calc(${size} * 0.085))`,
-          transition: 'width 3.2s ease, height 3.2s ease, left 3.2s ease, top 3.2s ease, background-color 3.2s ease, filter 3.2s ease',
-        }}
-      />
-    </div>
-  );
+function brandFamily(): string {
+  return getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
 }
 
 /** `intro` is the object's own words; the room itself opens over the whole page. */
@@ -59,18 +43,20 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
   /** how many thanks have been given: 0 to 3 */
   const [step, setStep] = useState(0);
   const [value, setValue] = useState('');
-  /** the thanks that is turning into light right now; it lives only until it is gone */
-  const [rising, setRising] = useState<{ text: string; key: number } | null>(null);
+  /** a thanks is falling apart right now: the room does not ask until it has */
+  const [busy, setBusy] = useState(false);
   const [sound, setSound] = useState(true);
   const [source, setSource] = useState(false);
 
   const room = useRef<HTMLDivElement>(null);
+  const sky = useRef<HTMLCanvasElement>(null);
+  const cover = useRef<HTMLCanvasElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const dust = useRef<Cloud | null>(null);
   const audio = useRef<AudioContext | null>(null);
   const timers = useRef<number[]>([]);
 
   const done = step >= THANKS;
-  const stage = STAGES[Math.min(step, THANKS)];
 
   function later(fn: () => void, ms: number) {
     timers.current.push(window.setTimeout(fn, ms));
@@ -88,6 +74,29 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
     },
     [],
   );
+
+  // the cover is a cloud too, alive while nobody is inside
+  useEffect(() => {
+    if (open || !cover.current) return;
+    const quiet = cloud(cover.current, brandFamily(), true);
+    return () => quiet.stop();
+  }, [open]);
+
+  // the room's own cloud
+  useEffect(() => {
+    if (!open || !sky.current) return;
+    const mine = cloud(sky.current, brandFamily());
+    dust.current = mine;
+    return () => {
+      mine.stop();
+      if (dust.current === mine) dust.current = null;
+    };
+  }, [open]);
+
+  const asking = open && step < THANKS && !busy;
+  useEffect(() => {
+    dust.current?.part(asking);
+  }, [asking]);
 
   // nothing else on the page should move while the room is open
   useEffect(() => {
@@ -109,6 +118,8 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
       if (!el) return;
       el.style.height = `${view ? view.height : window.innerHeight}px`;
       el.style.top = `${view ? view.offsetTop : 0}px`;
+      // the question stands above the cloud and the button below it: only the words are inside
+      el.style.setProperty('--cloud', `${Math.round(cloudRadius(el.clientWidth, el.clientHeight) * 0.7 + 20)}px`);
     };
     fit();
     view?.addEventListener('resize', fit);
@@ -134,11 +145,12 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
 
   function begin() {
     forget();
+    dust.current?.release();
     // the field has to take the focus inside this very tap, or a phone will not raise its keyboard
     flushSync(() => {
       setStep(0);
       setValue('');
-      setRising(null);
+      setBusy(false);
       setSource(false);
       setOpen(true);
     });
@@ -158,31 +170,50 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
     forget();
     releaseSound();
     setOpen(false);
-    setRising(null);
+    setBusy(false);
     setValue('');
   }
 
   function give(e: FormEvent) {
     e.preventDefault();
     const text = value.trim();
-    if (!text || rising || done) return;
+    const input = field.current;
+    const box = room.current;
+    if (!text || busy || done || !input || !box) return;
     const index = step;
-    // the words leave the field at once; they are held only while they rise
+    const last = index + 1 >= THANKS;
+    // the letters become dust exactly where they stand; the words themselves are dropped at once
+    const at = input.getBoundingClientRect();
+    const frame = box.getBoundingClientRect();
+    dust.current?.scatter(text, at.left - frame.left + at.width / 2, at.top - frame.top + at.height / 2, WRITTEN_PX);
     setValue('');
-    setRising({ text, key: Date.now() });
+    setBusy(true);
     const voice = sound ? audio.current : null;
-    later(() => {
-      setStep(index + 1);
-      if (voice) {
-        if (index + 1 >= THANKS) chord(voice);
-        else chime(voice, index);
-      }
-      if (index + 1 >= THANKS) field.current?.blur();
-    }, RISE_MS * 0.45);
-    later(() => setRising(null), RISE_MS);
+    if (voice && !last) later(() => chime(voice, index), 350);
+    if (last) {
+      input.blur();
+      later(() => {
+        setStep(THANKS);
+        setBusy(false);
+      }, 1200);
+      // the whole cloud says it once, in the dust it was given, and lets go
+      later(() => {
+        dust.current?.write('thank you.');
+        if (voice) chord(voice);
+      }, 2400);
+      later(() => dust.current?.release(), 10_500);
+    } else {
+      later(() => {
+        setStep(index + 1);
+        setBusy(false);
+      }, SCATTER_MS);
+    }
   }
 
-  const asking = !done && !rising;
+  function pass(e: PointerEvent<HTMLDivElement>) {
+    const box = room.current?.getBoundingClientRect();
+    if (box) dust.current?.touch(e.clientX - box.left, e.clientY - box.top);
+  }
 
   const roomLayer =
     open && mounted
@@ -192,10 +223,12 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
             role="dialog"
             aria-modal="true"
             aria-label={title}
+            onPointerMove={pass}
+            onPointerLeave={() => dust.current?.touch(null)}
             className="fixed inset-x-0 top-0 z-[100] h-[100dvh] overflow-hidden"
-            style={{ backgroundColor: stage.background, color: stage.ink, transition: 'background-color 3.2s ease, color 2.4s ease' }}
+            style={{ backgroundColor: PAPER, color: INK }}
           >
-            <Light step={Math.min(step, THANKS)} top="36%" />
+            <canvas ref={sky} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
 
             <button
               type="button"
@@ -209,50 +242,39 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
               <form
                 onSubmit={give}
                 autoComplete="off"
-                className="absolute inset-x-0 top-[64%] flex -translate-y-1/2 flex-col items-center gap-3 px-6 text-center"
+                className="absolute inset-x-0 -translate-y-1/2 px-4 text-center"
+                style={{ top: `${CLOUD_AT.y * 100}%` }}
               >
                 <label
                   htmlFor="thank-you-field"
-                  className="text-nav"
-                  style={{ opacity: asking ? 0.62 : 0, transition: asking ? 'opacity 1.4s ease' : 'opacity 0.35s ease' }}
+                  className="absolute inset-x-4 bottom-full block text-nav"
+                  style={{ marginBottom: 'calc(var(--cloud, 120px) - 22px)', opacity: asking ? 0.7 : 0, transition: asking ? 'opacity 1.6s ease' : 'opacity 0.3s ease' }}
                 >
-                  <span key={step} className="block" style={{ animation: 'sc-thanks-in 1.4s ease both' }}>
+                  <span key={step} className="block" style={{ animation: 'sc-thanks-in 1.6s ease both' }}>
                     {ASKS[Math.min(step, THANKS - 1)]}
                   </span>
                 </label>
-                <div className="relative w-full max-w-[520px]">
-                  <input
-                    ref={field}
-                    id="thank-you-field"
-                    type="text"
-                    value={value}
-                    onChange={(e) => setValue(e.target.value)}
-                    maxLength={MAX_LENGTH}
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    enterKeyHint="done"
-                    aria-describedby="thank-you-kept"
-                    className="w-full border-0 bg-transparent py-2 text-center text-[22px] font-light tracking-tight outline-none placeholder:text-current placeholder:opacity-25"
-                    style={{ caretColor: 'currentColor', opacity: rising ? 0 : 1 }}
-                    placeholder={touch ? 'write here' : 'write here, then press enter'}
-                  />
-                  {rising && (
-                    <span
-                      key={rising.key}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 top-0 block py-2 text-center text-[22px] font-light tracking-tight"
-                      style={{ animation: `sc-thanks-rise ${RISE_MS}ms cubic-bezier(0.4, 0, 0.6, 1) both` }}
-                    >
-                      {rising.text}
-                    </span>
-                  )}
-                </div>
+                <input
+                  ref={field}
+                  id="thank-you-field"
+                  type="text"
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                  maxLength={MAX_LENGTH}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="done"
+                  aria-describedby="thank-you-kept"
+                  className="mx-auto block w-full max-w-[640px] border-0 bg-transparent py-2 text-center font-light tracking-tight outline-none placeholder:text-current placeholder:opacity-30"
+                  style={{ caretColor: 'currentColor', fontSize: WRITTEN_PX }}
+                  placeholder={asking ? (touch ? 'write here' : 'write here, then press enter') : ''}
+                />
                 <button
                   type="submit"
-                  disabled={!value.trim() || Boolean(rising)}
-                  className="min-h-11 cursor-pointer rounded-full border border-current/30 px-[18px] text-nav disabled:cursor-default"
-                  style={{ opacity: value.trim() && !rising ? 0.85 : 0, transition: 'opacity 0.5s ease' }}
+                  disabled={!value.trim() || busy}
+                  className="absolute top-full left-1/2 min-h-11 -translate-x-1/2 cursor-pointer rounded-full px-[22px] text-nav disabled:cursor-default"
+                  style={{ marginTop: 'calc(var(--cloud, 120px) - 22px)', background: INK, color: PAPER, opacity: value.trim() && !busy ? 1 : 0, transition: 'opacity 0.5s ease' }}
                 >
                   give thanks
                 </button>
@@ -263,28 +285,22 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
             )}
 
             {done && (
-              <div className="absolute inset-x-0 top-[60%] flex flex-col items-center gap-7 px-6 text-center">
-                <div className="flex flex-col items-center gap-3">
-                  <p
-                    role="status"
-                    className="text-[44px] leading-none font-light tracking-tight"
-                    style={{ animation: 'sc-thanks-in 2.4s ease 1.6s both' }}
-                  >
-                    thank you.
-                  </p>
-                  <p className="text-nav" style={{ animation: 'sc-thanks-soft 2.4s ease 3.6s both' }}>
-                    nothing was kept. it is all in you now.
-                  </p>
-                </div>
-                <div className="flex flex-wrap justify-center gap-3" style={{ animation: 'sc-thanks-in 1.8s ease 5.2s both' }}>
-                  <button type="button" onClick={close} className="min-h-11 cursor-pointer rounded-full px-[22px] text-nav" style={{ background: '#191817', color: '#f4f2ee' }}>
+              <div className="absolute inset-x-0 top-[70%] flex flex-col items-center gap-6 px-6 text-center">
+                <p role="status" className="sr-only">
+                  thank you.
+                </p>
+                <p className="text-base" style={{ animation: 'sc-thanks-soft 2.4s ease 4.6s both' }}>
+                  nothing was kept. it is all in you now.
+                </p>
+                <div className="flex flex-wrap justify-center gap-3" style={{ animation: 'sc-thanks-in 1.8s ease 6.2s both' }}>
+                  <button type="button" onClick={close} className="min-h-11 cursor-pointer rounded-full px-[22px] text-nav" style={{ background: INK, color: PAPER }}>
                     close
                   </button>
                   <button type="button" onClick={begin} className="min-h-11 cursor-pointer rounded-full border border-current/30 px-[18px] text-nav">
                     once more
                   </button>
                 </div>
-                <p className="min-h-11 text-meta" style={{ animation: 'sc-thanks-soft 1.8s ease 6.4s both' }}>
+                <p className="min-h-11 text-meta" style={{ animation: 'sc-thanks-soft 1.8s ease 7.4s both' }}>
                   {source ? (
                     <span>
                       {SOURCE.verse} · {SOURCE.reference}
@@ -310,23 +326,7 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
     <article className="flex flex-col gap-8 md:grid md:grid-cols-[minmax(0,480px)_minmax(280px,1fr)] md:items-start md:gap-16">
       <style>{`
         @keyframes sc-thanks-in { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
-        @keyframes sc-thanks-soft { from { opacity: 0 } to { opacity: 0.6 } }
-        @keyframes sc-thanks-rise {
-          0% { opacity: 1; transform: none; filter: blur(0); letter-spacing: -0.015em }
-          22% { opacity: 1; filter: blur(0) }
-          100% { opacity: 0; transform: translateY(-26vh) scale(0.94); filter: blur(14px); letter-spacing: 0.06em }
-        }
-        @keyframes sc-thanks-drift {
-          0% { opacity: 0; transform: translateY(0); filter: blur(0) }
-          12% { opacity: 0.9; transform: translateY(-4%); filter: blur(0) }
-          38% { opacity: 0.85; filter: blur(0.5px) }
-          100% { opacity: 0; transform: translateY(-950%) scale(0.92); filter: blur(9px) }
-        }
-        .sc-thanks-line { animation: sc-thanks-drift 15s linear infinite both; }
-        @media (prefers-reduced-motion: reduce) {
-          .sc-thanks-line { animation: none; opacity: 0.8; }
-          @keyframes sc-thanks-rise { from { opacity: 1 } to { opacity: 0 } }
-        }
+        @keyframes sc-thanks-soft { from { opacity: 0 } to { opacity: 0.7 } }
       `}</style>
 
       <div className="flex min-w-0 flex-col gap-3">
@@ -334,34 +334,16 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
           type="button"
           onClick={begin}
           aria-label={`begin · ${title}`}
-          className="group relative aspect-[3/4] w-full cursor-pointer overflow-hidden text-[#f4f2ee]"
-          style={{ background: 'linear-gradient(180deg, #6a574a 0%, #4a3c33 30%, #2b231f 62%, #141110 100%)' }}
+          className="group relative aspect-[3/4] w-full cursor-pointer overflow-hidden"
+          style={{ backgroundColor: PAPER, color: INK }}
         >
-          <span
-            aria-hidden="true"
-            className="absolute left-1/2 top-[30%] block aspect-square w-[130%] -translate-x-1/2 -translate-y-1/2 rounded-full"
-            style={{ background: 'radial-gradient(circle closest-side, rgb(255 240 214 / 0.5) 0%, rgb(255 240 214 / 0.2) 36%, rgb(255 240 214 / 0) 100%)' }}
-          />
-          <span
-            aria-hidden="true"
-            className="absolute left-1/2 top-[30%] block aspect-square w-[17%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#fff6e6] blur-[7px]"
-          />
-          {COVER_LINES.map((line, i) => (
-            <span
-              key={line}
-              aria-hidden="true"
-              className="sc-thanks-line absolute inset-x-0 top-[72%] block text-center text-[19px] font-light tracking-tight"
-              style={{ animationDelay: `${i * -5}s` }}
-            >
-              {line}
-            </span>
-          ))}
+          <canvas ref={cover} aria-hidden="true" className="absolute inset-0 h-full w-full" />
           <span className="absolute inset-x-0 bottom-8 text-center text-nav opacity-60 transition-opacity group-hover:opacity-90">
             {touch ? 'tap to begin' : 'click to begin'}
           </span>
         </button>
         <div className="flex min-h-11 w-full items-center justify-between gap-3 text-meta">
-          <span className="text-muted">three thanks. each one turns into light.</span>
+          <span className="text-muted">three thanks. each one falls apart into the cloud.</span>
         </div>
       </div>
 
@@ -382,7 +364,7 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
 
         <div className="flex flex-col gap-3 border-t border-line pt-5 text-base text-body">
           <p className="text-meta text-muted">how it goes</p>
-          <p>you write one thing, and it rises and is gone. then another. then one more. it takes about a minute.</p>
+          <p>you write one thing inside the cloud, and it falls apart into it. then another. then one more. it takes about a minute.</p>
           <p className="text-meta text-muted">a good time for it is the end of the day, before sleep.</p>
         </div>
 

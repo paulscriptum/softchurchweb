@@ -1,24 +1,25 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { releaseSound, unlockSound } from '@/lib/be-still';
 import {
   ASKS,
-  CLOUD_AT,
-  CLOUD_BOTTOM,
-  CLOUD_TOP,
-  CREAM,
+  GROUND,
+  HOW,
   INK,
   MAX_LENGTH,
-  SCATTER_MS,
+  PAPER,
+  RING_S,
+  SETTLE_MS,
   SOURCE,
   THANKS,
   THANK_YOU_NOTE,
-  cloudRadius,
-  sky,
+  listen,
+  plate,
   soundscape,
-  type Sky,
+  type Ear,
+  type Plate,
   type Soundscape,
 } from '@/lib/thank-you';
 import { Silence } from '../Sound';
@@ -30,26 +31,33 @@ const chip =
 const noSubscribe = () => () => {};
 const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 
-/** A fine grain over the sky, so the light does not band. */
+/** A fine grain over the ground, so the light does not band. */
 const GRAIN =
   "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0.55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>\")";
+
+/** The pale table the plate lies on, lit from the upper left. */
+const TABLE = `radial-gradient(120% 90% at 28% 12%, rgba(255,253,248,0.75), rgba(255,253,248,0) 60%), ${GROUND}`;
+/** The plate's weight on the table. */
+const PLATE_SHADOW = '0 22px 44px rgba(40,34,28,0.26), 0 6px 14px rgba(40,34,28,0.2), 0 1px 2px rgba(40,34,28,0.3)';
 
 function Grain() {
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none absolute inset-0"
-      style={{ backgroundImage: GRAIN, opacity: 0.16, mixBlendMode: 'overlay' }}
+      style={{ backgroundImage: GRAIN, opacity: 0.12, mixBlendMode: 'multiply' }}
     />
   );
 }
 
-/** The size of the words as they are written, and so of the dust they fall into. */
+/** The size of the words as they are written, and so of the sand they fall into. */
 const WRITTEN_PX = 23;
 
 function brandFamily(): string {
   return getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
 }
+
+type Way = 'write' | 'say';
 
 /** `intro` is the object's own words; the room itself opens over the whole page. */
 export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) {
@@ -59,18 +67,24 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
   /** how many thanks have been given: 0 to 3 */
   const [step, setStep] = useState(0);
   const [value, setValue] = useState('');
-  /** a thanks is falling apart right now: the room does not ask until it has */
+  /** the plate is sounding and the sand is moving: the room does not ask until it has settled */
   const [busy, setBusy] = useState(false);
   const [sound, setSound] = useState(true);
-  const [source, setSource] = useState(false);
+  const [way, setWay] = useState<Way>('write');
+  const [listening, setListening] = useState(false);
+  const [deaf, setDeaf] = useState(false);
+  const [note, setNote] = useState<'source' | 'how' | null>(null);
 
   const room = useRef<HTMLDivElement>(null);
-  const heaven = useRef<HTMLCanvasElement>(null);
-  const cover = useRef<HTMLCanvasElement>(null);
+  const steelRef = useRef<HTMLCanvasElement>(null);
+  const airRef = useRef<HTMLCanvasElement>(null);
+  const coverRef = useRef<HTMLCanvasElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const dust = useRef<Sky | null>(null);
+  const meter = useRef<HTMLSpanElement>(null);
+  const sand = useRef<Plate | null>(null);
   const voice = useRef<Soundscape | null>(null);
   const audio = useRef<AudioContext | null>(null);
+  const ear = useRef<Ear | null>(null);
   const timers = useRef<number[]>([]);
 
   const done = step >= THANKS;
@@ -82,36 +96,40 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
   function forget() {
     timers.current.forEach((t) => window.clearTimeout(t));
     timers.current = [];
+    ear.current?.stop();
+    ear.current = null;
   }
 
   useEffect(
     () => () => {
       timers.current.forEach((t) => window.clearTimeout(t));
+      ear.current?.stop();
       voice.current?.end();
       releaseSound();
     },
     [],
   );
 
-  // the cover is a cloud too, alive while nobody is inside
+  // the cover is a plate too, playing its three shapes in silence while nobody is inside
   useEffect(() => {
-    if (open || !cover.current) return;
-    const quiet = sky(cover.current, brandFamily(), true);
+    if (open || !coverRef.current) return;
+    const quiet = plate(coverRef.current, null, true);
     return () => quiet.stop();
   }, [open]);
 
-  // the room's own cloud
+  // the room's own plate
   useEffect(() => {
-    if (!open || !heaven.current) return;
-    const mine = sky(heaven.current, brandFamily());
-    dust.current = mine;
+    if (!open || !steelRef.current || !airRef.current) return;
+    const mine = plate(steelRef.current, airRef.current);
+    sand.current = mine;
+    // the sand's hiss follows how much it moves
+    const id = window.setInterval(() => voice.current?.sand(mine.level()), 90);
     return () => {
+      window.clearInterval(id);
       mine.stop();
-      if (dust.current === mine) dust.current = null;
+      if (sand.current === mine) sand.current = null;
     };
   }, [open]);
-
-  const asking = open && step < THANKS && !busy;
 
   // nothing else on the page should move while the room is open
   useEffect(() => {
@@ -124,19 +142,20 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
     };
   }, [open]);
 
-  // a phone's keyboard covers half the screen: the room keeps to the part that is still seen
+  // a phone's keyboard covers half the screen: the room keeps to the part still seen, and the plate shrinks to fit
   useEffect(() => {
     if (!open) return;
     const view = window.visualViewport;
     const fit = () => {
       const el = room.current;
       if (!el) return;
-      el.style.height = `${view ? view.height : window.innerHeight}px`;
+      const height = view ? view.height : window.innerHeight;
+      el.style.height = `${height}px`;
       el.style.top = `${view ? view.offsetTop : 0}px`;
-      // the question stands above the cloud and the button below it: only the words are inside
-      const r = cloudRadius(el.clientWidth, el.clientHeight);
-      el.style.setProperty('--above', `${Math.round(r * CLOUD_TOP + 18)}px`);
-      el.style.setProperty('--below', `${Math.round(r * CLOUD_BOTTOM + 18)}px`);
+      const below = 214;
+      const side = Math.floor(Math.max(150, Math.min(el.clientWidth - 36, height - below - 64, 540)));
+      el.style.setProperty('--plate', `${side}px`);
+      el.style.setProperty('--top', `${Math.max(52, Math.round((height - side - below) / 2))}px`);
     };
     fit();
     view?.addEventListener('resize', fit);
@@ -160,30 +179,52 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  function begin() {
+  function context(): AudioContext | null {
+    try {
+      audio.current ??= new AudioContext();
+      unlockSound(audio.current);
+      void audio.current.resume().catch(() => undefined);
+      return audio.current;
+    } catch {
+      audio.current = null;
+      return null;
+    }
+  }
+
+  function begin(how: Way = way) {
     forget();
-    dust.current?.release();
     // the field has to take the focus inside this very tap, or a phone will not raise its keyboard
     flushSync(() => {
       setStep(0);
       setValue('');
       setBusy(false);
-      setSource(false);
+      setNote(null);
+      setListening(false);
+      setDeaf(false);
+      setWay(how);
       setOpen(true);
     });
-    field.current?.focus({ preventScroll: true });
+    if (how === 'write') field.current?.focus({ preventScroll: true });
     voice.current?.end();
     voice.current = null;
     if (sound) {
-      try {
-        audio.current ??= new AudioContext();
-        unlockSound(audio.current);
-        void audio.current.resume().catch(() => undefined);
-        voice.current = soundscape(audio.current);
-      } catch {
-        audio.current = null;
-      }
+      const ctx = context();
+      if (ctx) voice.current = soundscape(ctx);
     }
+  }
+
+  function again() {
+    forget();
+    sand.current?.scatter();
+    voice.current?.shake();
+    flushSync(() => {
+      setStep(0);
+      setValue('');
+      setBusy(false);
+      setNote(null);
+      setListening(false);
+    });
+    if (way === 'write') field.current?.focus({ preventScroll: true });
   }
 
   function close() {
@@ -193,7 +234,26 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
     releaseSound();
     setOpen(false);
     setBusy(false);
+    setListening(false);
     setValue('');
+  }
+
+  /** After a thanks has rung: ask again, or, after the third, say thank you. */
+  function settle(index: number, ringFor: number) {
+    if (index + 1 >= THANKS) {
+      field.current?.blur();
+      later(() => {
+        setStep(THANKS);
+        setBusy(false);
+        voice.current?.finale();
+      }, ringFor * 1000 + 1600);
+    } else {
+      later(() => {
+        setStep(index + 1);
+        setBusy(false);
+        if (way === 'write') field.current?.focus({ preventScroll: true });
+      }, Math.max(SETTLE_MS - 1100, ringFor * 1000 + 1500));
+    }
   }
 
   function give(e: FormEvent) {
@@ -203,36 +263,68 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
     const box = room.current;
     if (!text || busy || done || !input || !box) return;
     const index = step;
-    const last = index + 1 >= THANKS;
-    // the letters become dust exactly where they stand; the words themselves are dropped at once
+    // the letters crumble into sand where they stand, and fall onto the plate
     const at = input.getBoundingClientRect();
     const frame = box.getBoundingClientRect();
-    dust.current?.scatter(text, at.left - frame.left + at.width / 2, at.top - frame.top + at.height / 2, WRITTEN_PX);
+    sand.current?.pour(text, brandFamily(), WRITTEN_PX, at.left - frame.left + at.width / 2, at.top - frame.top + at.height / 2);
+    voice.current?.pour();
     setValue('');
     setBusy(true);
-    dust.current?.setStep(index + 1);
-    const v = voice.current;
-    v?.scatter();
-    v?.warmth((index + 1) / THANKS);
-    if (v && !last) later(() => v.bell(index), 700);
-    if (last) {
-      input.blur();
-      later(() => {
-        setStep(THANKS);
-        setBusy(false);
-      }, 1200);
-      // everything the cloud was given says it once, in light, and lets go
-      later(() => {
-        dust.current?.finale('thank you.');
-        v?.finale();
-      }, 2600);
-      later(() => dust.current?.release(), 11_000);
-    } else {
-      later(() => {
-        setStep(index + 1);
-        setBusy(false);
-      }, SCATTER_MS);
+    // once it has landed, the plate sounds
+    // the last one rings a little longer: its shape has the farthest to go
+    const ringFor = index + 1 >= THANKS ? RING_S + 1.6 : RING_S;
+    later(() => {
+      sand.current?.ring(index, ringFor);
+      voice.current?.ring(index, ringFor);
+    }, 1100);
+    later(() => settle(index, ringFor), 1100);
+  }
+
+  async function say() {
+    if (busy || done || listening) return;
+    const ctx = context();
+    if (!ctx || !navigator.mediaDevices?.getUserMedia) {
+      setDeaf(true);
+      setWay('write');
+      return;
     }
+    const index = step;
+    setListening(true);
+    try {
+      ear.current = await listen(
+        ctx,
+        (level) => {
+          // the voice itself makes the plate sound
+          sand.current?.drive(index, level);
+          if (meter.current) meter.current.style.transform = `scale(${1 + level * 2.2})`;
+        },
+        () => {
+          ear.current = null;
+          setListening(false);
+          setBusy(true);
+          sand.current?.drive(index, 0);
+          // and when it falls quiet, the plate keeps its note a little longer
+          const ringFor = index + 1 >= THANKS ? 3.6 : 2.6;
+          sand.current?.ring(index, ringFor);
+          voice.current?.ring(index, ringFor);
+          settle(index, ringFor);
+        },
+      );
+    } catch {
+      setListening(false);
+      setDeaf(true);
+      setWay('write');
+      field.current?.focus({ preventScroll: true });
+    }
+  }
+
+  function switchTo(next: Way) {
+    ear.current?.stop();
+    ear.current = null;
+    setListening(false);
+    sand.current?.drive(step, 0);
+    setWay(next);
+    if (next === 'write') window.setTimeout(() => field.current?.focus({ preventScroll: true }), 0);
   }
 
   function type(e: ChangeEvent<HTMLInputElement>) {
@@ -240,10 +332,8 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
     setValue(e.target.value);
   }
 
-  function pass(e: PointerEvent<HTMLDivElement>) {
-    const box = room.current?.getBoundingClientRect();
-    if (box) dust.current?.touch(e.clientX - box.left, e.clientY - box.top);
-  }
+  const asking = open && !done && !busy;
+  const quiet = { opacity: 0.55 };
 
   const roomLayer =
     open && mounted
@@ -253,105 +343,148 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
             role="dialog"
             aria-modal="true"
             aria-label={title}
-            onPointerMove={pass}
-            onPointerLeave={() => dust.current?.touch(null)}
             className="fixed inset-x-0 top-0 z-[100] h-[100dvh] overflow-hidden"
-            style={{ backgroundColor: '#3a4274', color: INK }}
+            style={{ background: TABLE, color: INK }}
           >
-            <canvas ref={heaven} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
             <Grain />
 
-            <button
-              type="button"
-              onClick={close}
-              className="absolute top-3 right-4 z-10 min-h-11 cursor-pointer px-2 text-meta opacity-60 hover:opacity-100"
-              style={{ color: CREAM }}
-            >
+            <button type="button" onClick={close} className="absolute top-3 right-4 z-20 min-h-11 cursor-pointer px-2 text-meta opacity-60 hover:opacity-100">
               close
             </button>
 
-            {!done && (
-              <form
-                onSubmit={give}
-                autoComplete="off"
-                className="absolute inset-x-0 -translate-y-1/2 px-4 text-center"
-                style={{ top: `${CLOUD_AT.y * 100}%` }}
-              >
-                <label
-                  htmlFor="thank-you-field"
-                  className="absolute inset-x-4 bottom-full block text-nav tracking-wide"
-                  style={{ color: CREAM, textShadow: '0 1px 12px rgba(40,40,80,0.35)', marginBottom: 'calc(var(--above, 120px) - 22px)', opacity: asking ? 0.92 : 0, transition: asking ? 'opacity 1.6s ease' : 'opacity 0.3s ease' }}
-                >
-                  <span key={step} className="block" style={{ animation: 'sc-thanks-in 1.6s ease both' }}>
-                    {ASKS[Math.min(step, THANKS - 1)]}
-                  </span>
-                </label>
-                <input
-                  ref={field}
-                  id="thank-you-field"
-                  type="text"
-                  value={value}
-                  onChange={type}
-                  maxLength={MAX_LENGTH}
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  enterKeyHint="done"
-                  aria-describedby="thank-you-kept"
-                  className="mx-auto block w-full max-w-[640px] border-0 bg-transparent py-2 text-center font-light tracking-tight outline-none placeholder:text-current placeholder:opacity-35"
-                  style={{ caretColor: 'currentColor', fontSize: WRITTEN_PX }}
-                  placeholder={asking ? (touch ? 'write here' : 'write here, then press enter') : ''}
-                />
-                <button
-                  type="submit"
-                  disabled={!value.trim() || busy}
-                  className="absolute top-full left-1/2 min-h-11 -translate-x-1/2 cursor-pointer rounded-full px-[22px] text-nav disabled:cursor-default"
-                  style={{ marginTop: 'calc(var(--below, 90px) - 22px)', background: INK, color: CREAM, boxShadow: '0 6px 24px rgba(74,56,72,0.25)', opacity: value.trim() && !busy ? 1 : 0, transition: 'opacity 0.5s ease' }}
-                >
-                  give thanks
-                </button>
-                <span id="thank-you-kept" className="sr-only">
-                  nothing you write is kept or sent anywhere.
-                </span>
-              </form>
-            )}
-
-            {done && (
-              <div
-                className="absolute inset-x-0 flex flex-col items-center gap-6 px-6 text-center"
-                style={{ top: `calc(${CLOUD_AT.y * 100}% + var(--below, 90px) + 8px)` }}
-              >
-                <p role="status" className="sr-only">
-                  thank you.
-                </p>
-                <p className="text-base" style={{ animation: 'sc-thanks-soft 2.4s ease 4.6s both' }}>
-                  nothing was kept. it is all in you now.
-                </p>
-                <div className="flex flex-wrap justify-center gap-3" style={{ animation: 'sc-thanks-in 1.8s ease 6.2s both' }}>
-                  <button type="button" onClick={close} className="min-h-11 cursor-pointer rounded-full px-[22px] text-nav" style={{ background: INK, color: CREAM }}>
-                    close
-                  </button>
-                  <button type="button" onClick={begin} className="min-h-11 cursor-pointer rounded-full border border-current/30 px-[18px] text-nav">
-                    once more
-                  </button>
-                </div>
-                <p className="min-h-11 text-meta" style={{ animation: 'sc-thanks-soft 1.8s ease 7.4s both' }}>
-                  {source ? (
-                    <span>
-                      {SOURCE.verse} · {SOURCE.reference}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setSource(true)}
-                      className="min-h-11 cursor-pointer underline decoration-current/30 underline-offset-2"
-                    >
-                      where is this from
-                    </button>
-                  )}
-                </p>
+            <div className="absolute inset-x-0 flex flex-col items-center" style={{ top: 'var(--top, 64px)' }}>
+              <div className="relative" style={{ width: 'var(--plate, 320px)', height: 'var(--plate, 320px)', boxShadow: PLATE_SHADOW }}>
+                <canvas ref={steelRef} aria-hidden="true" className="block h-full w-full" />
               </div>
-            )}
+
+              <div className="relative mt-7 flex w-full flex-col items-center px-4 text-center" style={{ minHeight: 190 }}>
+                {!done && (
+                  <form onSubmit={give} autoComplete="off" className="flex w-full flex-col items-center">
+                    <label
+                      htmlFor="thank-you-field"
+                      className="block text-nav tracking-wide"
+                      style={{ opacity: asking ? 0.8 : 0, transition: asking ? 'opacity 1.4s ease' : 'opacity 0.3s ease' }}
+                    >
+                      <span key={step} className="block" style={{ animation: 'sc-thanks-in 1.4s ease both' }}>
+                        {ASKS[Math.min(step, THANKS - 1)]}
+                      </span>
+                    </label>
+
+                    <div className="relative mt-2 flex h-14 w-full max-w-[640px] items-center justify-center">
+                      <input
+                        ref={field}
+                        id="thank-you-field"
+                        type="text"
+                        value={value}
+                        onChange={type}
+                        maxLength={MAX_LENGTH}
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        enterKeyHint="done"
+                        aria-describedby="thank-you-kept"
+                        tabIndex={way === 'write' ? 0 : -1}
+                        className="block w-full border-0 bg-transparent py-2 text-center font-light tracking-tight outline-none placeholder:text-current placeholder:opacity-30"
+                        style={{ caretColor: 'currentColor', fontSize: WRITTEN_PX, opacity: way === 'write' ? 1 : 0, pointerEvents: way === 'write' ? 'auto' : 'none' }}
+                        placeholder={asking ? 'write here' : ''}
+                      />
+                      {way === 'say' && asking && (
+                        <button
+                          type="button"
+                          onClick={say}
+                          disabled={listening}
+                          className="absolute inset-y-1 left-1/2 flex -translate-x-1/2 cursor-pointer items-center gap-3 rounded-full px-[22px] text-nav disabled:cursor-default"
+                          style={{ background: listening ? 'transparent' : INK, color: listening ? INK : PAPER, border: `1px solid ${INK}` }}
+                        >
+                          <span
+                            ref={meter}
+                            aria-hidden="true"
+                            className="block h-2 w-2 rounded-full transition-transform duration-75"
+                            style={{ background: listening ? INK : PAPER }}
+                          />
+                          {listening ? 'listening' : 'say it out loud'}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="mt-2 flex min-h-11 flex-col items-center justify-center gap-1 text-meta">
+                      {busy ? (
+                        <span style={{ ...quiet, animation: 'sc-thanks-in 1.2s ease both' }}>listen.</span>
+                      ) : way === 'write' ? (
+                        value.trim() ? (
+                          <button
+                            type="submit"
+                            className="min-h-11 cursor-pointer rounded-full px-[22px] text-nav"
+                            style={{ background: INK, color: PAPER, animation: 'sc-thanks-in 0.5s ease both' }}
+                          >
+                            give thanks
+                          </button>
+                        ) : (
+                          <>
+                            <span style={quiet}>{touch ? 'write it, then tap done. and listen.' : 'press enter, and listen.'}</span>
+                            <button type="button" onClick={() => switchTo('say')} className="min-h-9 cursor-pointer underline decoration-current/30 underline-offset-2" style={quiet}>
+                              or say it out loud
+                            </button>
+                          </>
+                        )
+                      ) : listening ? (
+                        <span style={quiet}>say it, then wait a moment.</span>
+                      ) : (
+                        <>
+                          <span style={quiet}>the plate will sound with your voice. nothing is recorded.</span>
+                          <button type="button" onClick={() => switchTo('write')} className="min-h-9 cursor-pointer underline decoration-current/30 underline-offset-2" style={quiet}>
+                            or write it
+                          </button>
+                        </>
+                      )}
+                      {deaf && way === 'write' && !busy && <span style={quiet}>the microphone is closed. write it instead.</span>}
+                    </div>
+                    <span id="thank-you-kept" className="sr-only">
+                      nothing you write or say is kept, recorded or sent anywhere.
+                    </span>
+                  </form>
+                )}
+
+                {done && (
+                  <div className="flex flex-col items-center gap-4">
+                    <p role="status" className="text-[30px] leading-tight font-light" style={{ animation: 'sc-thanks-in 2s ease both' }}>
+                      thank you.
+                    </p>
+                    <p className="text-base" style={{ animation: 'sc-thanks-soft 2s ease 1.6s both' }}>
+                      nothing was kept. it is all in you now.
+                    </p>
+                    <div className="mt-1 flex flex-wrap justify-center gap-3" style={{ animation: 'sc-thanks-in 1.6s ease 3s both' }}>
+                      <button type="button" onClick={close} className="min-h-11 cursor-pointer rounded-full px-[22px] text-nav" style={{ background: INK, color: PAPER }}>
+                        close
+                      </button>
+                      <button type="button" onClick={again} className="min-h-11 cursor-pointer rounded-full border border-current/30 px-[18px] text-nav">
+                        once more
+                      </button>
+                    </div>
+                    <div className="flex min-h-11 max-w-[420px] flex-col items-center text-meta" style={{ animation: 'sc-thanks-soft 1.6s ease 4s both' }}>
+                      {note === 'source' ? (
+                        <span>
+                          {SOURCE.verse} · {SOURCE.reference}
+                        </span>
+                      ) : note === 'how' ? (
+                        <span>{HOW}</span>
+                      ) : (
+                        <span className="flex gap-4">
+                          <button type="button" onClick={() => setNote('how')} className="min-h-11 cursor-pointer underline decoration-current/30 underline-offset-2">
+                            why sand
+                          </button>
+                          <button type="button" onClick={() => setNote('source')} className="min-h-11 cursor-pointer underline decoration-current/30 underline-offset-2">
+                            where is this from
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <canvas ref={airRef} aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 h-full w-full" />
           </div>,
           document.body,
         )
@@ -360,26 +493,28 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
   return (
     <article className="flex flex-col gap-8 md:grid md:grid-cols-[minmax(0,480px)_minmax(280px,1fr)] md:items-start md:gap-16">
       <style>{`
-        @keyframes sc-thanks-in { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
-        @keyframes sc-thanks-soft { from { opacity: 0 } to { opacity: 0.7 } }
+        @keyframes sc-thanks-in { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+        @keyframes sc-thanks-soft { from { opacity: 0 } to { opacity: 0.75 } }
       `}</style>
 
       <div className="flex min-w-0 flex-col gap-3">
         <button
           type="button"
-          onClick={begin}
+          onClick={() => begin('write')}
           aria-label={`begin · ${title}`}
-          className="group relative aspect-[3/4] w-full cursor-pointer overflow-hidden"
-          style={{ backgroundColor: '#8f8bb4', color: INK }}
+          className="group relative flex aspect-[3/4] w-full cursor-pointer items-center justify-center overflow-hidden"
+          style={{ background: TABLE, color: INK }}
         >
-          <canvas ref={cover} aria-hidden="true" className="absolute inset-0 h-full w-full" />
           <Grain />
+          <span className="relative block w-[68%] -translate-y-[6%] transition-transform duration-700 group-hover:-translate-y-[8%]" style={{ aspectRatio: '1 / 1', boxShadow: PLATE_SHADOW }}>
+            <canvas ref={coverRef} aria-hidden="true" className="block h-full w-full" />
+          </span>
           <span className="absolute inset-x-0 bottom-8 text-center text-nav opacity-60 transition-opacity group-hover:opacity-90">
             {touch ? 'tap to begin' : 'click to begin'}
           </span>
         </button>
         <div className="flex min-h-11 w-full items-center justify-between gap-3 text-meta">
-          <span className="text-muted">three thanks. each one breaks into light and the cloud takes it in.</span>
+          <span className="text-muted">three thanks. each one makes the plate sound, and the sand finds its place.</span>
         </div>
       </div>
 
@@ -388,8 +523,11 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
 
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={begin} className="min-h-11 cursor-pointer rounded-full bg-fg px-[22px] text-nav text-bg">
+            <button type="button" onClick={() => begin('write')} className="min-h-11 cursor-pointer rounded-full bg-fg px-[22px] text-nav text-bg">
               begin
+            </button>
+            <button type="button" onClick={() => begin('say')} className={chip}>
+              say it out loud
             </button>
             <button type="button" onClick={() => setSound((on) => !on)} aria-pressed={sound} className={chip}>
               {sound ? 'with sound' : 'in silence'}
@@ -400,14 +538,17 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
 
         <div className="flex flex-col gap-3 border-t border-line pt-5 text-base text-body">
           <p className="text-meta text-muted">how it goes</p>
-          <p>you write one thing inside the cloud, and it breaks into sparks that the cloud takes in. then another. then one more. it takes about a minute.</p>
-          <p className="text-meta text-muted">a good time for it is the end of the day, before sleep.</p>
+          <p>
+            a steel plate, covered in scattered sand. you write one thing you are thankful for, or say it out loud, and the plate sounds. the sand
+            leaves the places that shake and gathers where the plate is still. then another. then one more.
+          </p>
+          <p className="text-meta text-muted">it takes about two minutes. with your voice, the microphone only hears how loud you are. nothing is recorded.</p>
         </div>
 
         <WitnessForm id="thank-you-witness" />
       </div>
       {roomLayer}
-      {/* the house music stays outside: this room has only its own three notes */}
+      {/* the house music stays outside: this room has only the plate's three notes */}
       <Silence />
     </article>
   );

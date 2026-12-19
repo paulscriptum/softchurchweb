@@ -1,12 +1,14 @@
 /**
- * Service 006 · thank you. Three thanks, written into a cloud at first light.
- * Each one breaks into sparks, and the cloud takes it in. Nothing is kept.
+ * Service 006 · thank you. A steel plate covered in scattered sand.
+ * A thanks, written or said out loud, makes the plate sound, and the sand leaves the places
+ * that shake and gathers where the plate is still. Three thanks, three notes, three shapes.
+ * Nothing is kept: no words, no voice.
  */
 
 export const THANK_YOU_ID = '006';
-export const THANK_YOU_META = 'a small practice · three thanks, nothing kept';
-export const THANK_YOU_NOTE = 'free. no email asked. nothing is kept, here or anywhere.';
-export const THANK_YOU_OG = '/objects/006/og.jpg';
+export const THANK_YOU_META = 'a small practice · three thanks, a plate of sand, nothing kept';
+export const THANK_YOU_NOTE = 'free. no email asked. nothing is kept or recorded, here or anywhere.';
+export const THANK_YOU_OG = '/objects/006/og-plate.jpg';
 
 /** What the room asks, one at a time. */
 export const ASKS = ['one thing you are thankful for today.', 'another.', 'one more. something small.'] as const;
@@ -15,139 +17,45 @@ export const THANKS = ASKS.length;
 /** Where the practice comes from, for the one who asks. */
 export const SOURCE = { reference: '1 thessalonians 5:18', verse: 'in every thing give thanks.' } as const;
 
-/** How long the room waits after a thanks before it asks again. Milliseconds. */
-export const SCATTER_MS = 2800;
+/** How the sand behaves, for the one who asks. */
+export const HOW =
+  'a plate that sounds shakes the sand off the parts that move. it comes to rest on the lines that stay still. every note has its own shape.';
+
 /** The longest a single thanks can be. */
 export const MAX_LENGTH = 140;
 
-/** Words written into the cloud are plum ink on its white. */
-export const INK = '#4a3848';
-export const CREAM = '#fff8ef';
-const INK_RGB = '74, 56, 72';
+/** The house's ink on the room's pale ground, and the sand's colour. */
+export const INK = '#1c1b1a';
+export const PAPER = '#efeae0';
+export const GROUND = '#e7e3dc';
 
-/** Thanks that drift through the cover's cloud. They belong to no one. */
-export const COVER_LINES = ['the light this morning.', 'a friend who called.', 'warm hands.', 'bread.', 'that i woke up.'];
+/**
+ * The plate's shapes, one for each thanks: cos(nπx)·cos(mπy) ± cos(mπx)·cos(nπy) = 0.
+ * A loose figure, then an x, then a circle crossed by two lines.
+ */
+export const MODES: readonly (readonly [number, number, number])[] = [
+  [2, 5, 1],
+  [2, 4, -1],
+  [3, 5, 1],
+];
+/** The plate's notes, rising: d, a, d. */
+export const NOTES = [293.66, 440, 587.33] as const;
 
-/** Where the cloud sits in its room, as shares of width and height. */
-export const CLOUD_AT = { x: 0.5, y: 0.44 } as const;
-/** How far the room's cloud reaches from its centre, for a room of this size. */
-export const cloudRadius = (width: number, height: number) => Math.min(width * 0.4, height * 0.3, 360);
-/** How far the cloud shows above and below its centre, in radii. */
-export const CLOUD_TOP = 0.66;
-export const CLOUD_BOTTOM = 0.5;
+/** How long a written thanks rings. Seconds. */
+export const RING_S = 3.4;
+/** How long the room waits after a written thanks before it asks again. Milliseconds. */
+export const SETTLE_MS = 5600;
 
-/** How long the written words take to burn into sparks, left to right. Seconds. */
-const SWEEP = 0.6;
-const MAX_MOTES = 420;
-/** The cloud is drawn small and laid over the room softly. */
-const LOW = 0.4;
-
-type Rgb = readonly [number, number, number];
-const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const rgba = (c: Rgb, a = 1) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${a})`;
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
-const smooth = (x: number) => {
-  const t = clamp(x);
-  return t * t * (3 - 2 * t);
-};
 
-/** The sky from the blue hour to sunrise: top, upper middle, lower middle, horizon. */
-const BLUE_HOUR: readonly Rgb[] = [
-  [58, 66, 116],
-  [118, 112, 160],
-  [204, 158, 178],
-  [240, 192, 178],
-];
-const SUNRISE: readonly Rgb[] = [
-  [140, 164, 212],
-  [212, 188, 212],
-  [249, 213, 190],
-  [255, 238, 214],
-];
-const SKY_STOPS = [0, 0.4, 0.78, 1];
-/** The cloud's underside takes the sky's colour; its top is lit. */
-const SHADE_EARLY: Rgb = [178, 164, 204];
-const SHADE_LATE: Rgb = [242, 200, 186];
-const LIT_EARLY: Rgb = [251, 249, 255];
-const LIT_LATE: Rgb = [255, 246, 230];
-
-function sprite(size: number, stops: [number, string][]): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const ctx = c.getContext('2d');
-  if (ctx) {
-    const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-    for (const [at, color] of stops) g.addColorStop(at, color);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, size, size);
-  }
-  return c;
-}
-
-interface Puff {
-  x: number;
-  y: number;
-  r: number;
-  phase: number;
-  speed: number;
-  /** pushed aside by a hand, springing back */
-  dx: number;
-  dy: number;
-}
-
-/** A cumulus: a flat soft base, billows above it, a crown. In cloud radii. */
-function puffs(): Puff[] {
-  const list: Puff[] = [];
-  const add = (x: number, y: number, r: number) =>
-    list.push({ x, y, r, phase: Math.random() * Math.PI * 2, speed: 0.1 + Math.random() * 0.16, dx: 0, dy: 0 });
-  for (let i = 0; i < 9; i++) {
-    const x = -1.02 + i * 0.255 + (Math.random() - 0.5) * 0.06;
-    add(x * 0.94, 0.17 + Math.random() * 0.05, 0.36 - Math.abs(x) * 0.17 + Math.random() * 0.04);
-  }
-  for (let i = 0; i < 7; i++) {
-    const x = -0.78 + i * 0.26 + (Math.random() - 0.5) * 0.06;
-    add(x, -0.06 - Math.random() * 0.08, 0.4 - Math.abs(x) * 0.15 + Math.random() * 0.05);
-  }
-  for (let i = 0; i < 4; i++) add(-0.48 + i * 0.32 + (Math.random() - 0.5) * 0.08, -0.28 - Math.random() * 0.08, 0.32 + Math.random() * 0.05);
-  add(-0.1 + Math.random() * 0.2, -0.42, 0.26);
-  // small loose billows, so the edge is never a row of balls
-  for (let i = 0; i < 9; i++) {
-    const a = Math.PI * (1.05 + Math.random() * 0.9);
-    add(Math.cos(a) * (0.78 + Math.random() * 0.25), Math.sin(a) * 0.42 - 0.02, 0.13 + Math.random() * 0.1);
-  }
-  return list;
-}
-
-interface Spark {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  born: number;
-  size: number;
-  phase: number;
-  /** 0 seeks the cloud, 1 lives in it, 2 is part of the words, 3 rises away */
-  mode: 0 | 1 | 2 | 3;
-  /** its place in the cloud, in cloud radii */
-  ox: number;
-  oy: number;
-  /** a place in the words */
-  tx: number;
-  ty: number;
-  /** when it begins to fade, or -1 */
-  fade: number;
-}
-
-/** A place inside the cloud's bright body. */
-function inside(): [number, number] {
-  return [(Math.random() - 0.5) * 1.6, -0.36 + Math.random() * 0.46];
-}
+/** The room's overall level. Checked offline against the loudest moment, the three notes at the end. */
+const MASTER = 2;
 
 /** Where ink falls when `text` is set in the house's type, as points around its centre. */
 function inkPoints(text: string, family: string, fontPx: number, maxWidth: number, step: number) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return { points: [] as [number, number][], width: 0, px: fontPx };
+  if (!ctx) return [] as [number, number][];
   const font = (px: number) => `300 ${px}px ${family}`;
   ctx.font = font(fontPx);
   const wide = ctx.measureText(text).width;
@@ -169,419 +77,486 @@ function inkPoints(text: string, family: string, fontPx: number, maxWidth: numbe
       if (data[(Math.floor(y) * canvas.width + Math.floor(x)) * 4 + 3] > 100) points.push([x - canvas.width / 2, y - height / 2]);
     }
   }
-  return { points, width, px };
+  return points;
 }
 
-export interface Sky {
-  /** Words written at this place burn into sparks, left to right, and the sparks drift into the cloud. */
-  scatter(text: string, centerX: number, centerY: number, fontPx: number): void;
-  /** How many thanks have been given: the sky turns from the blue hour towards sunrise. */
-  setStep(step: number): void;
-  /** Everything the cloud was given gathers into words of light. */
-  finale(text: string): void;
-  /** The words let go and rise. */
-  release(): void;
-  /** A hand or a finger passing through. `null` when it leaves. */
-  touch(x: number | null, y?: number): void;
+/* ---------- the plate ---------- */
+
+export interface Plate {
+  /** The words written here crumble into sand, left to right, and the sand falls onto the plate. In the air canvas's pixels. */
+  pour(text: string, family: string, fontPx: number, centerX: number, centerY: number): void;
+  /** The plate sounds the `step`-th note for `seconds`: the sand finds that note's shape. */
+  ring(step: number, seconds: number): void;
+  /** A voice is making the plate sound right now, `level` 0..1, towards the `step`-th shape. */
+  drive(step: number, level: number): void;
+  /** Everything is shaken loose again. */
+  scatter(): void;
+  /** How strongly the plate is sounding now, 0..1: for the sand's own sound. */
+  level(): number;
   stop(): void;
 }
 
+const LUT = 2048;
+/** cos(kπx) and its slope over 0..1, for the plate's numbers. */
+function table(k: number) {
+  const c = new Float32Array(LUT + 1);
+  const s = new Float32Array(LUT + 1);
+  for (let i = 0; i <= LUT; i++) {
+    const x = (i / LUT) * k * Math.PI;
+    c[i] = Math.cos(x);
+    s[i] = -k * Math.PI * Math.sin(x);
+  }
+  return { c, s };
+}
+const tables = new Map<number, ReturnType<typeof table>>();
+const cosk = (k: number) => {
+  let t = tables.get(k);
+  if (!t) tables.set(k, (t = table(k)));
+  return t;
+};
+
+/** The plate itself, drawn once: dark turned steel with a soft sheen and a bevel. */
+function steel(w: number, h: number, dpr: number): Uint8ClampedArray {
+  const data = new Uint8ClampedArray(w * h * 4);
+  const lo = [15, 14, 14];
+  const hi = [72, 70, 66];
+  const cx = w / 2;
+  const cy = h / 2;
+  const bevel = Math.max(2, Math.round(2.2 * dpr));
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const u = x / w;
+      const v = y / h;
+      const r = Math.hypot(x - cx, y - cy) / dpr;
+      const ring = Math.sin(r * 1.7 + Math.sin(r * 0.031) * 4) * 0.5 + Math.sin(r * 0.37) * 0.5;
+      const sheen = Math.exp(-(((u - 0.22) / 0.7) ** 2) - ((v - 0.12) / 0.7) ** 2);
+      let k = 0.4 + ring * 0.028 + sheen * 0.3;
+      const e = Math.min(x, y, w - 1 - x, h - 1 - y);
+      if (e < bevel) k *= x < bevel || y < bevel ? 1.9 : 0.55;
+      const i = (y * w + x) * 4;
+      const grain = (Math.random() - 0.5) * 5;
+      for (let j = 0; j < 3; j++) data[i + j] = lo[j] + (hi[j] - lo[j]) * k + grain;
+      data[i + 3] = 255;
+    }
+  }
+  return data;
+}
+
 /**
- * The room's sky and its cloud, in a canvas that fills its box. `cover` is the page's tile:
- * a little later in the morning, with thanks that belong to no one drifting into it.
- * Nothing written is kept: letters become sparks, and sparks do not remember what they spelled.
+ * The plate in `canvas`, with the sand on it. `air` is a canvas over the whole room, where words
+ * crumble and fall; the cover has none. `cover` plays the three shapes over and over, in silence.
  */
-export function sky(canvas: HTMLCanvasElement, family: string, cover = false): Sky {
+export function plate(canvas: HTMLCanvasElement, air: HTMLCanvasElement | null, cover = false): Plate {
   const ctx = canvas.getContext('2d');
+  const actx = air?.getContext('2d') ?? null;
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const puff = sprite(64, [
-    [0, 'rgba(255,255,255,1)'],
-    [0.45, 'rgba(255,255,255,0.92)'],
-    [0.72, 'rgba(255,255,255,0.45)'],
-    [1, 'rgba(255,255,255,0)'],
-  ]);
-  const spark = sprite(32, [
-    [0, 'rgba(255,248,226,1)'],
-    [0.16, 'rgba(255,224,156,1)'],
-    [0.38, 'rgba(232,158,62,0.55)'],
-    [1, 'rgba(232,158,62,0)'],
-  ]);
-  const shade = document.createElement('canvas');
-  const lit = document.createElement('canvas');
-  const sctx = shade.getContext('2d');
-  const lctx = lit.getContext('2d');
-  const cloud = puffs();
-  const stars = Array.from({ length: 48 }, () => ({
-    x: Math.random(),
-    y: Math.random() * 0.42,
-    s: 0.6 + Math.random() * 1.1,
-    phase: Math.random() * Math.PI * 2,
-    speed: 0.6 + Math.random() * 1.6,
-  }));
-  const sparks: Spark[] = [];
+  let seed = (Math.random() * 2 ** 31) | 0 || 1;
+  const rnd = () => {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return ((seed >>> 0) % 1_000_000) / 1_000_000;
+  };
 
-  let W = 0;
-  let H = 0;
-  let ratio = 1;
-  let R = 100;
-  let cx = 0;
-  let cy = 0;
-  let warm = cover ? 0.5 : 0;
-  let target = warm;
-  /** the gold the cloud holds inside, from what it took in */
-  let glow = 0;
-  let motes = 0;
-  let hand: [number, number] | null = null;
-  let ghost: { text: string; x: number; y: number; px: number; width: number; born: number } | null = null;
-  let frame = 0;
-  let last = performance.now();
-  let demoAt = performance.now() / 1000 + 1.2;
-  let demoIndex = 0;
+  let dpr = 1;
+  let w = 0;
+  let h = 0;
+  let base: Uint8ClampedArray = new Uint8ClampedArray(0);
+  let image: ImageData | null = null;
+  let size = 1; // css px of the plate's side
 
-  function fit(): boolean {
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
-    if (!w || !h) return false;
-    if (w !== W || h !== H) {
-      W = w;
-      H = h;
-      ratio = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(w * ratio);
-      canvas.height = Math.round(h * ratio);
-      R = cover ? Math.min(W * 0.36, H * 0.26) : cloudRadius(W, H);
-      cx = W * CLOUD_AT.x;
-      cy = H * (cover ? 0.42 : CLOUD_AT.y);
-      for (const layer of [shade, lit]) {
-        layer.width = Math.max(1, Math.round(W * LOW));
-        layer.height = Math.max(1, Math.round(H * LOW));
+  // the sand, in shares of the plate's side
+  const CAP = 70_000;
+  const gu = new Float32Array(CAP);
+  const gv = new Float32Array(CAP);
+  const ga = new Uint8Array(CAP); // how bright each grain is
+  const gs = new Uint8Array(CAP); // a few grains are bigger
+  let count = 0;
+
+  function sow(n: number) {
+    for (let i = 0; i < n && count < CAP; i++, count++) {
+      gu[count] = 0.004 + rnd() * 0.992;
+      gv[count] = 0.004 + rnd() * 0.992;
+      ga[count] = 140 + Math.floor(rnd() * 115);
+      gs[count] = rnd() < 0.22 ? 1 : 0;
+    }
+  }
+
+  function measure() {
+    const box = canvas.getBoundingClientRect();
+    const side = Math.max(40, Math.round(Math.min(box.width, box.height) || 300));
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    const nw = Math.round(side * dpr);
+    if (nw === w && side === size) return;
+    size = side;
+    w = h = nw;
+    canvas.width = w;
+    canvas.height = h;
+    base = steel(w, h, dpr);
+    image = ctx ? ctx.createImageData(w, h) : null;
+    dirty = true;
+    if (air) {
+      const a = air.getBoundingClientRect();
+      air.width = Math.round(a.width * dpr);
+      air.height = Math.round(a.height * dpr);
+    }
+  }
+
+  // the plate's state
+  let mode = MODES[0];
+  let amp = 0; // how strongly it sounds now
+  let target = 0; // what a voice asks for
+  let ringFrom = 0;
+  let ringUntil = 0;
+  let ringAttack = 0.45;
+  let shakeUntil = 0;
+  let dirty = true;
+
+  /** grains thrown through the air: from where the words were to a place on the plate */
+  interface Flier {
+    x: number;
+    y: number;
+    tx: number;
+    ty: number;
+    born: number;
+    dur: number;
+    lift: number;
+  }
+  const fliers: Flier[] = [];
+
+  function physics(dt: number) {
+    const now = performance.now() / 1000;
+    // the ring's envelope: a bowed swell, a hold, a long fall
+    let ringAmp = 0;
+    if (now < ringUntil + 1.4 && ringUntil > 0) {
+      const t = now - ringFrom;
+      ringAmp = t < ringAttack ? t / ringAttack : now < ringUntil ? 1 : Math.max(0, 1 - (now - ringUntil) / 1.4);
+    }
+    const want = Math.max(ringAmp, target);
+    amp += (want - amp) * Math.min(1, dt * (want > amp ? 10 : 4));
+    const shaking = now < shakeUntil;
+    if (amp < 0.004 && !shaking) {
+      amp = 0;
+      return false;
+    }
+    const [n, m, s] = mode;
+    const A = cosk(n);
+    const B = cosk(m);
+    const k = dt * 60;
+    const hop = (shaking ? 0.022 : 0.011 * amp) * k;
+    const drift = 0.035 * amp * k;
+    for (let i = 0; i < count; i++) {
+      let u = gu[i];
+      let v = gv[i];
+      if (shaking) {
+        u += (rnd() - 0.5) * hop;
+        v += (rnd() - 0.5) * hop;
+      } else {
+        const iu = Math.round(u * LUT);
+        const iv = Math.round(v * LUT);
+        const val = A.c[iu] * B.c[iv] + s * B.c[iu] * A.c[iv];
+        const du = A.s[iu] * B.c[iv] + s * B.s[iu] * A.c[iv];
+        const dv = A.c[iu] * B.s[iv] + s * B.c[iu] * A.s[iv];
+        const gg = du * du + dv * dv + 1e-3;
+        // where the plate moves, the grain is thrown; on the still lines it rests
+        const jump = hop * (Math.min(1.1, Math.abs(val)) + 0.3);
+        u += (rnd() - 0.5) * jump;
+        v += (rnd() - 0.5) * jump;
+        let step = (drift * val) / gg;
+        const most = 0.01 * k;
+        const len = Math.abs(step) * Math.sqrt(gg);
+        if (len > most) step *= most / len;
+        u -= step * du;
+        v -= step * dv;
       }
+      if (u < 0.003) u = 0.006 - u;
+      else if (u > 0.997) u = 1.994 - u;
+      if (v < 0.003) v = 0.006 - v;
+      else if (v > 0.997) v = 1.994 - v;
+      gu[i] = u;
+      gv[i] = v;
     }
     return true;
   }
 
-  function spawn(x: number, y: number, born: number): Spark {
-    const [ox, oy] = inside();
-    return {
-      x,
-      y,
-      vx: 0,
-      vy: 0,
-      born,
-      size: 0.5 + Math.random() * 0.45,
-      phase: Math.random() * Math.PI * 2,
-      mode: 0,
-      ox,
-      oy,
-      tx: 0,
-      ty: 0,
-      fade: -1,
-    };
-  }
-
-  function scatter(text: string, x: number, y: number, fontPx: number) {
-    const { points, width, px } = inkPoints(text, family, fontPx, Math.max(40, W - 32), fontPx > 20 ? 1.3 : 1.2);
-    const most = 1400;
-    const keep = points.length > most ? most / points.length : 1;
-    const now = performance.now() / 1000;
-    ghost = { text, x, y, px, width, born: now };
-    for (const [qx, qy] of points) {
-      if (Math.random() > keep) continue;
-      const u = width ? clamp((qx + width / 2) / width) : 0;
-      const s = spawn(x + qx, y + qy, now + u * SWEEP * 0.9 + Math.random() * 0.05);
-      if (!calm) {
-        s.vx = (Math.random() - 0.5) * 1.4;
-        s.vy = -0.3 - Math.random() * 1.5;
-      }
-      sparks.push(s);
-    }
-  }
-
-  function drawSky(e: number, t: number) {
-    if (!ctx) return;
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    SKY_STOPS.forEach((at, i) => g.addColorStop(at, rgba(mix(BLUE_HOUR[i], SUNRISE[i], e))));
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
-    // the sun is still below the edge; its light comes first
-    const reach = Math.max(W, H) * 0.8;
-    const sun = ctx.createRadialGradient(W / 2, H * 1.08, 0, W / 2, H * 1.08, reach);
-    sun.addColorStop(0, `rgba(255,232,192,${0.18 + 0.5 * e})`);
-    sun.addColorStop(0.5, `rgba(255,220,186,${0.06 + 0.16 * e})`);
-    sun.addColorStop(1, 'rgba(255,220,186,0)');
-    ctx.fillStyle = sun;
-    ctx.fillRect(0, 0, W, H);
-    // the last stars, going out
-    const night = clamp(1 - e * 1.5);
-    if (night > 0) {
-      ctx.fillStyle = '#fff';
-      for (const s of stars) {
-        ctx.globalAlpha = night * 0.75 * (0.45 + 0.55 * Math.sin(t * s.speed + s.phase) ** 2);
-        ctx.fillRect(s.x * W, s.y * H, s.s, s.s);
-      }
-      ctx.globalAlpha = 1;
-    }
-  }
-
-  function layer(l: CanvasRenderingContext2D, t: number, lift: number, scale: number, color: string, gold: number) {
-    const breath = calm ? 1 : 1 + 0.02 * Math.sin(t / 3.4);
-    const drift = calm ? 0 : Math.sin(t * 0.045) * W * 0.012;
-    const grow = 1 + glow * 0.06;
-    l.setTransform(LOW, 0, 0, LOW, 0, 0);
-    l.globalCompositeOperation = 'source-over';
-    l.clearRect(0, 0, W, H);
-    for (const p of cloud) {
-      const sx = calm ? 0 : Math.sin(t * p.speed + p.phase) * 0.03 * R;
-      const sy = calm ? 0 : Math.cos(t * p.speed * 0.8 + p.phase) * 0.018 * R;
-      const r = p.r * R * grow * breath * scale * (calm ? 1 : 1 + 0.035 * Math.sin(t * p.speed * 1.3 + p.phase));
-      const x = cx + drift + p.x * R * grow + sx + p.dx;
-      const y = cy + p.y * R * grow + sy + p.dy + lift * r;
-      l.drawImage(puff, x - r, y - r, 2 * r, 2 * r);
-    }
-    l.globalCompositeOperation = 'source-in';
-    l.fillStyle = color;
-    l.fillRect(0, 0, W, H);
-    if (gold > 0) {
-      // what it took in shows through, warm, from inside
-      l.globalCompositeOperation = 'source-atop';
-      const g = l.createRadialGradient(cx, cy - 0.06 * R, 0, cx, cy - 0.06 * R, R * 1.05);
-      g.addColorStop(0, `rgba(255,214,150,${0.5 * gold})`);
-      g.addColorStop(0.6, `rgba(255,224,176,${0.18 * gold})`);
-      g.addColorStop(1, 'rgba(255,224,176,0)');
-      l.fillStyle = g;
-      l.fillRect(0, 0, W, H);
-    }
-  }
-
-  function drawCloud(e: number, t: number, dt: number) {
-    if (!ctx || !sctx || !lctx) return;
-    for (const p of cloud) {
-      if (hand) {
-        const dx = cx + p.x * R + p.dx - hand[0];
-        const dy = cy + p.y * R + p.dy - hand[1];
-        const d = Math.hypot(dx, dy);
-        const reach = p.r * R * 1.5;
-        if (d < reach && d > 0.01) {
-          const push = ((reach - d) / reach) * 1.1 * dt;
-          p.dx += (dx / d) * push;
-          p.dy += (dy / d) * push;
+  function draw() {
+    if (!ctx || !image) return;
+    const d = image.data;
+    d.set(base);
+    // on a big plate the grains are a little bigger, so the sand stays as dense to the eye
+    const g = Math.max(1, Math.round(dpr * Math.max(0.95, size / 400)));
+    const span = w - g - 3;
+    for (let i = 0; i < count; i++) {
+      const x = (gu[i] * span) | 0;
+      const y = (gv[i] * span) | 0;
+      const a = ga[i] / 255;
+      const gz = g + gs[i];
+      // its small shadow, then the grain
+      const sh = ((y + gz) * w + x + gz) * 4;
+      d[sh] *= 0.8;
+      d[sh + 1] *= 0.8;
+      d[sh + 2] *= 0.8;
+      for (let yy = 0; yy < gz; yy++) {
+        let p = ((y + yy) * w + x) * 4;
+        for (let xx = 0; xx < gz; xx++, p += 4) {
+          d[p] += (236 - d[p]) * a;
+          d[p + 1] += (230 - d[p + 1]) * a;
+          d[p + 2] += (216 - d[p + 2]) * a;
         }
       }
-      p.dx -= p.dx * Math.min(1, 0.03 * dt);
-      p.dy -= p.dy * Math.min(1, 0.03 * dt);
     }
-    layer(sctx, t, 0.14, 1.02, rgba(mix(SHADE_EARLY, SHADE_LATE, e)), 0);
-    layer(lctx, t, -0.08, 0.9, rgba(mix(LIT_EARLY, LIT_LATE, e)), glow);
-    ctx.drawImage(shade, 0, 0, W, H);
-    ctx.globalAlpha = 0.97;
-    ctx.drawImage(lit, 0, 0, W, H);
-    ctx.globalAlpha = 1;
+    ctx.putImageData(image, 0, 0);
   }
 
-  function drawWords(text: string, x: number, y: number, px: number, fill: string | CanvasGradient) {
-    if (!ctx) return;
-    ctx.font = `300 ${px}px ${family}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = fill;
-    ctx.fillText(text, x, y);
-  }
-
-  function drawGhost(t: number) {
-    if (!ghost || !ctx) return;
-    const f = (t - ghost.born) / SWEEP;
-    if (f > 1.2) {
-      ghost = null;
-      return;
+  function flyAir(now: number) {
+    if (!actx || !air) return;
+    actx.clearRect(0, 0, air.width, air.height);
+    if (!fliers.length) return;
+    const box = canvas.getBoundingClientRect();
+    const room = air.getBoundingClientRect();
+    const px = box.left - room.left;
+    const py = box.top - room.top;
+    const s = Math.max(1, dpr * 1.1);
+    for (let i = fliers.length - 1; i >= 0; i--) {
+      const f = fliers[i];
+      const t = (now - f.born) / f.dur;
+      if (t < 0) {
+        // still a letter, waiting for its turn
+        actx.fillStyle = 'rgba(28,27,26,0.9)';
+        actx.fillRect(f.x * dpr, f.y * dpr, s, s);
+        continue;
+      }
+      if (t >= 1) {
+        // it lands on the plate and becomes part of the sand
+        if (count < CAP) {
+          gu[count] = clamp((f.tx - px) / size, 0.004, 0.996);
+          gv[count] = clamp((f.ty - py) / size, 0.004, 0.996);
+          ga[count] = 170 + Math.floor(rnd() * 85);
+          gs[count] = rnd() < 0.3 ? 1 : 0;
+          count++;
+          dirty = true;
+        }
+        fliers.splice(i, 1);
+        continue;
+      }
+      const e = t * t * (3 - 2 * t);
+      const x = f.x + (f.tx - f.x) * e;
+      const y = f.y + (f.ty - f.y) * e - Math.sin(Math.PI * t) * f.lift;
+      // dark as ink while it is still words, pale as sand once over the plate
+      const over = x > px && x < px + size && y > py && y < py + size;
+      actx.fillStyle = over ? `rgba(236,230,216,${0.6 + 0.4 * t})` : `rgba(28,27,26,${0.85 - 0.3 * t})`;
+      actx.fillRect(x * dpr, y * dpr, s, s);
     }
-    // the words burn away from the left, as the sparks leave them
-    const half = ghost.width / 2;
-    const g = ctx.createLinearGradient(ghost.x - half, 0, ghost.x + half, 0);
-    const a = clamp(f - 0.08);
-    const b = clamp(f + 0.04);
-    g.addColorStop(0, `rgba(${INK_RGB},0)`);
-    g.addColorStop(a, `rgba(${INK_RGB},0)`);
-    g.addColorStop(b, `rgba(${INK_RGB},1)`);
-    g.addColorStop(1, `rgba(${INK_RGB},1)`);
-    drawWords(ghost.text, ghost.x, ghost.y, ghost.px, g);
   }
 
-  function drawSparks(t: number, dt: number) {
-    if (!ctx) return;
-    let living = 0;
-    const drag = 1 - Math.min(0.5, 0.028 * dt);
-    for (let i = sparks.length - 1; i >= 0; i--) {
-      const s = sparks[i];
-      const age = t - s.born;
-      if (age < 0) continue;
-      if (s.mode === 0) {
-        if (!calm) {
-          s.vx += Math.sin(t * 1.4 + s.phase) * 0.018 * dt;
-          s.vy -= 0.01 * dt;
-        }
-        if (age > 0.9) {
-          const pull = 0.0042 * Math.min(1, (age - 0.9) / 2.4);
-          s.vx += (cx + s.ox * R - s.x) * pull * dt;
-          s.vy += (cy + s.oy * R - s.y) * pull * dt;
-        }
-        s.vx *= drag;
-        s.vy *= drag;
-        if (s.fade < 0 && (age > 5.5 || (age > 1.6 && Math.hypot(cx + s.ox * R - s.x, cy + s.oy * R - s.y) < 16))) {
-          if (motes < MAX_MOTES && Math.random() < 0.16) s.mode = 1;
-          else s.fade = t;
-          glow = Math.min(cover ? 0.6 : 1, glow + 0.0011);
-        }
-      } else if (s.mode === 1) {
-        living++;
-        const hx = cx + s.ox * R + (calm ? 0 : Math.sin(t * 0.3 + s.phase) * 0.08 * R);
-        const hy = cy + s.oy * R + (calm ? 0 : Math.cos(t * 0.24 + s.phase) * 0.05 * R);
-        s.vx = (s.vx + (hx - s.x) * 0.004 * dt) * 0.95;
-        s.vy = (s.vy + (hy - s.y) * 0.004 * dt) * 0.95;
-      } else if (s.mode === 2) {
-        const jx = calm ? 0 : Math.sin(t * 1.1 + s.phase) * 0.4;
-        s.vx = (s.vx + (s.tx + jx - s.x) * 0.028 * dt) * 0.84;
-        s.vy = (s.vy + (s.ty - s.y) * 0.028 * dt) * 0.84;
-      } else {
-        if (!calm) {
-          s.vx += Math.sin(t * 1.2 + s.phase) * 0.012 * dt;
-          s.vy -= 0.008 * dt;
-        }
-        s.vx *= drag;
-        s.vy *= drag;
-      }
-      if (hand && s.mode !== 2) {
-        const dx = s.x - hand[0];
-        const dy = s.y - hand[1];
-        const d2 = dx * dx + dy * dy;
-        if (d2 < 6400 && d2 > 0.01) {
-          const d = Math.sqrt(d2);
-          const push = ((80 - d) / 80) * 0.45 * dt;
-          s.vx += (dx / d) * push;
-          s.vy += (dy / d) * push;
-        }
-      }
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-
-      let a = Math.min(1, age / 0.18);
-      if (s.fade >= 0 && t > s.fade) {
-        a *= 1 - (t - s.fade) / 0.8;
-        if (a <= 0) {
-          sparks[i] = sparks[sparks.length - 1];
-          sparks.pop();
-          continue;
-        }
-      }
-      const twinkle = 0.7 + 0.3 * Math.sin(t * (s.mode === 1 ? 2.1 : 7) + s.phase);
-      a *= s.mode === 1 ? 0.45 * twinkle : s.mode === 2 ? 0.92 + 0.08 * twinkle : twinkle;
-      const d = s.mode === 2 ? 9 : s.size * 11;
-      ctx.globalAlpha = a;
-      ctx.drawImage(spark, s.x - d / 2, s.y - d / 2, d, d);
-    }
-    ctx.globalAlpha = 1;
-    motes = living;
-  }
-
-  function demo(t: number) {
-    if (t < demoAt) return;
-    const text = COVER_LINES[demoIndex % COVER_LINES.length];
-    const px = Math.max(15, Math.min(22, W * 0.05));
-    const local = t - demoAt;
-    if (local < 2.8) {
-      drawWords(text, cx, cy, px, `rgba(${INK_RGB},${smooth(local / 1.3) * 0.9})`);
+  // the cover plays the three shapes over and over
+  let demoAt = 0;
+  let demoStep = -1;
+  function demo(now: number) {
+    if (now < demoAt) return;
+    demoStep = (demoStep + 1) % (THANKS + 1);
+    if (demoStep === THANKS) {
+      shakeUntil = performance.now() / 1000 + 1.2;
+      demoAt = now + 3.2;
     } else {
-      scatter(text, cx, cy, px);
-      demoIndex++;
-      demoAt = t + 4.8;
+      mode = MODES[demoStep];
+      ringFrom = performance.now() / 1000;
+      ringAttack = 0.8;
+      ringUntil = ringFrom + 3.6;
+      demoAt = now + (demoStep === THANKS - 1 ? 9 : 6.5);
     }
   }
 
-  function tick(now: number) {
-    frame = requestAnimationFrame(tick);
-    if (!ctx || !fit()) return;
-    const dt = Math.min(2.5, (now - last) / 16.667);
-    last = now;
-    const t = now / 1000;
-    warm += (target - warm) * Math.min(1, 0.012 * dt);
-    const e = smooth(warm);
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    drawSky(e, t);
-    drawCloud(e, t, dt);
-    drawGhost(t);
-    if (cover) demo(t);
-    drawSparks(t, dt);
-  }
+  measure();
+  // dense enough to look like sand, never more than a phone can move sixty times a second
+  sow(Math.min(cover ? 26_000 : 42_000, Math.round(size * size * (cover ? 0.24 : 0.3))));
 
+  // a still picture for those who asked for less motion, and for the first frame of the cover
+  function settle(step: number) {
+    mode = MODES[step];
+    for (let i = 0; i < 160; i++) {
+      amp = 1;
+      ringFrom = 0;
+      ringUntil = 0;
+      target = 1;
+      physics(1 / 60);
+    }
+    target = 0;
+    amp = 0;
+  }
+  if (cover && calm) settle(THANKS - 1);
+
+  const observer = new ResizeObserver(() => measure());
+  observer.observe(canvas);
+
+  let frame = 0;
+  let last = performance.now();
+  function tick(t: number) {
+    const dt = Math.min(0.05, (t - last) / 1000);
+    last = t;
+    if (cover && !calm) demo(t / 1000);
+    const moved = physics(dt);
+    if (moved || dirty) {
+      draw();
+      dirty = false;
+    }
+    flyAir(t / 1000);
+    frame = requestAnimationFrame(tick);
+  }
   frame = requestAnimationFrame(tick);
 
   return {
-    scatter,
-    setStep(step) {
-      if (!cover) target = clamp(step / THANKS) * 0.85;
-    },
-    finale(text) {
-      target = 1;
-      const size = Math.min(W * 0.15, 96);
-      const { points } = inkPoints(text, family, size, W - 24, size > 70 ? 2.2 : 1.8);
-      const pool = sparks.filter((s) => s.mode === 0 || s.mode === 1).sort(() => Math.random() - 0.5);
+    pour(text, family, fontPx, centerX, centerY) {
+      if (!air) return;
+      const room = air.getBoundingClientRect();
+      const box = canvas.getBoundingClientRect();
+      const px = box.left - room.left;
+      const py = box.top - room.top;
+      const points = inkPoints(text, family, fontPx, room.width - 48, 1.6);
+      const keep = Math.min(1, 2600 / Math.max(1, points.length));
+      const width = points.reduce((most, [x]) => Math.max(most, Math.abs(x)), 1) * 2;
       const now = performance.now() / 1000;
-      const ty = cy - 0.04 * R;
-      for (let k = 0; k < points.length; k++) {
-        let s = pool[k];
-        if (!s) {
-          const [ox, oy] = inside();
-          s = spawn(cx + ox * R, cy + oy * R, now + Math.random() * 0.9);
-          sparks.push(s);
-        }
-        s.mode = 2;
-        s.fade = -1;
-        s.tx = cx + points[k][0];
-        s.ty = ty + points[k][1];
+      for (const [x, y] of points) {
+        if (rnd() > keep) continue;
+        fliers.push({
+          x: centerX + x,
+          y: centerY + y,
+          tx: px + (0.03 + rnd() * 0.94) * size,
+          ty: py + (0.03 + rnd() * 0.94) * size,
+          // the words come apart from the left
+          born: now + 0.15 + ((x + width / 2) / width) * 0.55 + rnd() * 0.12,
+          dur: 0.8 + rnd() * 0.7,
+          lift: 20 + rnd() * 60,
+        });
       }
     },
-    release() {
-      const now = performance.now() / 1000;
-      for (const s of sparks) {
-        if (s.mode !== 2) continue;
-        if (Math.random() < 0.12) {
-          s.mode = 1;
-          continue;
-        }
-        s.mode = 3;
-        if (!calm) {
-          s.vx = (Math.random() - 0.5) * 0.8;
-          s.vy = -0.3 - Math.random() * 1.2;
-        }
-        s.fade = now + 0.8 + Math.random() * 2.6;
-      }
+    ring(step, seconds) {
+      mode = MODES[step % MODES.length];
+      ringFrom = performance.now() / 1000;
+      ringAttack = 0.45;
+      ringUntil = ringFrom + Math.max(0.6, seconds);
     },
-    touch(x, y = 0) {
-      hand = x === null ? null : [x, y];
+    drive(step, level) {
+      mode = MODES[step % MODES.length];
+      target = clamp(level);
+    },
+    scatter() {
+      target = 0;
+      ringUntil = 0;
+      shakeUntil = performance.now() / 1000 + 1.1;
+    },
+    level() {
+      return shakeUntil > performance.now() / 1000 ? 0.7 : amp;
     },
     stop() {
       cancelAnimationFrame(frame);
-      sparks.length = 0;
+      observer.disconnect();
+      fliers.length = 0;
     },
   };
 }
 
+/* ---------- listening ---------- */
+
+export interface Ear {
+  stop(): void;
+}
+
+/**
+ * Listens for one thanks said out loud. `onLevel` follows the voice, 0..1, while it speaks;
+ * `onDone` comes once it has spoken and fallen quiet. Nothing is recorded: the sound is only
+ * measured, a moment at a time, and the microphone is let go at once.
+ */
+export async function listen(
+  ctx: AudioContext,
+  onLevel: (level: number) => void,
+  onDone: () => void,
+): Promise<Ear> {
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  try {
+    if (session) session.type = 'play-and-record';
+  } catch {
+    // older browsers have no audio session
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  });
+  const source = ctx.createMediaStreamSource(stream);
+  const ear = ctx.createAnalyser();
+  ear.fftSize = 1024;
+  source.connect(ear);
+  const buf = new Float32Array(ear.fftSize);
+  const began = performance.now();
+  let floor = 0.004;
+  let spoke = 0;
+  let quiet = 0;
+  let last = began;
+  let level = 0;
+  let done = false;
+  let frame = 0;
+
+  function stop() {
+    if (done) return;
+    done = true;
+    cancelAnimationFrame(frame);
+    source.disconnect();
+    stream.getTracks().forEach((t) => t.stop());
+    try {
+      if (session) session.type = 'playback';
+    } catch {
+      // nothing to do
+    }
+  }
+
+  function tick(t: number) {
+    if (done) return;
+    const dt = (t - last) / 1000;
+    last = t;
+    ear.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+    const rms = Math.sqrt(sum / buf.length);
+    const age = (t - began) / 1000;
+    // the first moment tells how quiet the room is
+    if (age < 0.35) floor = Math.max(floor, rms * 1.2);
+    else if (rms < floor) floor = floor * 0.98 + rms * 0.02;
+    const speaking = age > 0.35 && rms > Math.max(0.012, floor * 2.6);
+    const now = clamp((rms - floor * 1.5) / 0.09);
+    level += (now - level) * Math.min(1, dt * (now > level ? 14 : 5));
+    onLevel(speaking || level > 0.05 ? level : 0);
+    if (speaking) {
+      spoke += dt;
+      quiet = 0;
+    } else if (spoke > 0) quiet += dt;
+    if ((spoke > 0.6 && quiet > 1.1) || age > 14) {
+      stop();
+      onLevel(0);
+      onDone();
+      return;
+    }
+    frame = requestAnimationFrame(tick);
+  }
+  frame = requestAnimationFrame(tick);
+  return { stop };
+}
+
 /* ---------- sound ---------- */
 
-/** D major pentatonic, high: the sparks. */
-const BRIGHT = [587.33, 659.25, 739.99, 880, 987.77, 1174.66, 1318.51, 1479.98, 1760, 1975.53];
-/** One bell for each thanks, rising. */
-const BELLS = [293.66, 369.99, 440];
-
 export interface Soundscape {
-  /** a tiny glint for each letter */
+  /** a grain of sand for each letter */
   key(): void;
-  /** the words breaking into sparks */
-  scatter(): void;
-  /** the bell for the `index`-th thanks */
-  bell(index: number): void;
-  /** the room's air brightens, 0..1 */
-  warmth(p: number): void;
-  /** everything together */
+  /** the words crumbling and falling */
+  pour(): void;
+  /** the plate's note for the `index`-th thanks, for `seconds` */
+  ring(index: number, seconds: number): void;
+  /** the plate sounding under a voice, `level` 0..1, on the `index`-th note */
+  hum(index: number, level: number): void;
+  /** the sand moving, 0..1 */
+  sand(level: number): void;
+  /** all three notes together */
   finale(): void;
+  /** the sand thrown loose */
+  shake(): void;
   /** fades and stops */
   end(): void;
 }
@@ -591,7 +566,7 @@ function impulse(ctx: AudioContext, seconds: number): AudioBuffer {
   const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
     const data = buffer.getChannelData(ch);
-    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 3.4);
+    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 3.2);
   }
   return buffer;
 }
@@ -600,134 +575,121 @@ function noise(ctx: AudioContext, seconds: number): AudioBuffer {
   const length = Math.round(ctx.sampleRate * seconds);
   const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
   const data = buffer.getChannelData(0);
-  // softened white noise: closer to air than to hiss
-  let b0 = 0;
-  let b1 = 0;
-  let b2 = 0;
+  for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+  return buffer;
+}
+
+/** Sand: white noise broken into tiny clicks, like grains hopping on steel. */
+function grains(ctx: AudioContext, seconds: number): AudioBuffer {
+  const length = Math.round(ctx.sampleRate * seconds);
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  let env = 0;
   for (let i = 0; i < length; i++) {
-    const w = Math.random() * 2 - 1;
-    b0 = 0.997 * b0 + w * 0.029;
-    b1 = 0.985 * b1 + w * 0.032;
-    b2 = 0.95 * b2 + w * 0.048;
-    data[i] = (b0 + b1 + b2 + w * 0.02) * 2.2;
+    if (Math.random() < 0.0016) env = 0.4 + Math.random() * 0.6;
+    env *= 0.985;
+    data[i] = (Math.random() * 2 - 1) * (env + 0.04);
   }
   return buffer;
 }
 
+/** A bowed steel plate: a clear tone, a slow beat, and the plate's own high, unharmonic partials. */
+const PARTIALS: readonly (readonly [number, number])[] = [
+  [1, 1],
+  [1.0035, 0.55],
+  [2.76, 0.16],
+  [5.4, 0.05],
+  [8.93, 0.018],
+];
+
 /**
- * The room's sound, made on the spot: the air of early morning, a slow warm chord under it,
- * glints for letters, a shimmer when words break, a bell for each thanks, and all of it at the end.
+ * The room's sound, made on the spot: a quiet room, a grain of sand for each letter, the plate's
+ * note for each thanks, the hiss of sand moving on steel, and all three notes at the end.
  */
 export function soundscape(ctx: AudioContext): Soundscape {
   const start = ctx.currentTime;
   const sources: AudioScheduledSourceNode[] = [];
   const master = ctx.createGain();
   master.gain.setValueAtTime(0, start);
-  // measured offline: this level peaks near -6 dB at the end chord, the air sits around -30 dB
-  master.gain.linearRampToValueAtTime(2.3, start + 3);
+  master.gain.linearRampToValueAtTime(MASTER, start + 1.5);
   master.connect(ctx.destination);
 
   const verb = ctx.createConvolver();
-  verb.buffer = impulse(ctx, 4);
+  verb.buffer = impulse(ctx, 3.6);
   const wet = ctx.createGain();
-  wet.gain.value = 0.6;
+  wet.gain.value = 0.5;
   verb.connect(wet).connect(master);
   const dry = ctx.createGain();
-  dry.gain.value = 0.75;
+  dry.gain.value = 0.8;
   dry.connect(master);
   const bus = ctx.createGain();
   bus.connect(dry);
   bus.connect(verb);
 
-  // the chord under everything: d, a, d, e, a, slightly apart
-  const padFilter = ctx.createBiquadFilter();
-  padFilter.type = 'lowpass';
-  padFilter.frequency.value = 480;
-  padFilter.Q.value = 0.5;
-  const padGain = ctx.createGain();
-  padGain.gain.value = 0.045;
-  padFilter.connect(padGain).connect(bus);
-  for (const f of [146.83, 220, 293.66, 329.63, 440]) {
-    for (const cents of [-6, 6]) {
-      const o = ctx.createOscillator();
-      o.type = 'triangle';
-      o.frequency.value = f;
-      o.detune.value = cents;
-      const g = ctx.createGain();
-      g.gain.value = f > 300 ? 0.12 : 0.2;
-      o.connect(g).connect(padFilter);
-      o.start();
-      sources.push(o);
-    }
-  }
-  const breath = ctx.createOscillator();
-  breath.frequency.value = 0.07;
-  const breathDepth = ctx.createGain();
-  breathDepth.gain.value = 0.014;
-  breath.connect(breathDepth).connect(padGain.gain);
-  breath.start();
-  sources.push(breath);
+  // the room: barely there
+  const white = noise(ctx, 3);
+  const room = ctx.createBufferSource();
+  room.buffer = white;
+  room.loop = true;
+  const roomBand = ctx.createBiquadFilter();
+  roomBand.type = 'lowpass';
+  roomBand.frequency.value = 420;
+  const roomGain = ctx.createGain();
+  roomGain.gain.value = 0.012;
+  room.connect(roomBand).connect(roomGain).connect(master);
+  room.start();
+  sources.push(room);
 
-  // morning air
-  const airBuffer = noise(ctx, 4);
-  const air = ctx.createBufferSource();
-  air.buffer = airBuffer;
-  air.loop = true;
-  const airBand = ctx.createBiquadFilter();
-  airBand.type = 'bandpass';
-  airBand.frequency.value = 650;
-  airBand.Q.value = 0.5;
-  const airGain = ctx.createGain();
-  airGain.gain.value = 0.05;
-  air.connect(airBand).connect(airGain).connect(master);
-  const gust = ctx.createOscillator();
-  gust.frequency.value = 0.045;
-  const gustDepth = ctx.createGain();
-  gustDepth.gain.value = 260;
-  gust.connect(gustDepth).connect(airBand.frequency);
-  air.start();
-  gust.start();
-  sources.push(air, gust);
+  // the sand on the steel, always running, opened by how much it moves
+  const sandBuffer = grains(ctx, 2.5);
+  const sandSource = ctx.createBufferSource();
+  sandSource.buffer = sandBuffer;
+  sandSource.loop = true;
+  const sandHigh = ctx.createBiquadFilter();
+  sandHigh.type = 'highpass';
+  sandHigh.frequency.value = 2400;
+  const sandGain = ctx.createGain();
+  sandGain.gain.value = 0;
+  sandSource.connect(sandHigh).connect(sandGain).connect(bus);
+  sandSource.start();
+  sources.push(sandSource);
 
-  function ping(freq: number, at: number, level: number, decay: number) {
-    const out = ctx.createGain();
-    out.gain.setValueAtTime(0, at);
-    out.gain.linearRampToValueAtTime(level, at + 0.005);
-    out.gain.exponentialRampToValueAtTime(0.0001, at + decay);
-    out.connect(bus);
-    for (const [ratio, amp] of [
-      [1, 1],
-      [2.01, 0.22],
-    ]) {
-      const o = ctx.createOscillator();
-      o.type = 'sine';
-      o.frequency.value = freq * ratio;
-      const g = ctx.createGain();
-      g.gain.value = amp;
-      o.connect(g).connect(out);
-      o.start(at);
-      o.stop(at + decay + 0.05);
-    }
+  /** one note of the plate, held by a voice: oscillators that stay, opened and closed by `gain` */
+  const humGain = ctx.createGain();
+  humGain.gain.value = 0;
+  humGain.connect(bus);
+  const humOscs: OscillatorNode[] = [];
+  for (const [ratio, a] of PARTIALS) {
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = NOTES[0] * ratio;
+    const g = ctx.createGain();
+    g.gain.value = a;
+    o.connect(g).connect(humGain);
+    o.start();
+    humOscs.push(o);
+    sources.push(o);
   }
 
-  function tone(freq: number, at: number, level: number, attack: number, hold: number, release: number) {
+  function note(freq: number, at: number, level: number, attack: number, hold: number, release: number) {
     const out = ctx.createGain();
     out.gain.setValueAtTime(0, at);
     out.gain.linearRampToValueAtTime(level, at + attack);
     out.gain.setValueAtTime(level, at + attack + hold);
     out.gain.exponentialRampToValueAtTime(0.0001, at + attack + hold + release);
     out.connect(bus);
-    for (const [type, cents] of [
-      ['sine', 0],
-      ['triangle', 7],
-    ] as const) {
+    const end = at + attack + hold + release + 0.1;
+    for (const [ratio, a] of PARTIALS) {
       const o = ctx.createOscillator();
-      o.type = type;
-      o.frequency.value = freq;
-      o.detune.value = cents;
-      o.connect(out);
+      o.type = 'sine';
+      o.frequency.value = freq * ratio;
+      const g = ctx.createGain();
+      // the high partials fade first, like real metal
+      g.gain.setValueAtTime(a, at);
+      if (ratio > 2) g.gain.exponentialRampToValueAtTime(a * 0.05 + 0.0001, at + attack + hold + release * 0.4);
+      o.connect(g).connect(out);
       o.start(at);
-      o.stop(at + attack + hold + release + 0.1);
+      o.stop(end);
     }
   }
 
@@ -735,80 +697,82 @@ export function soundscape(ctx: AudioContext): Soundscape {
   return {
     key() {
       const now = ctx.currentTime;
-      if (now - lastKey < 0.045) return;
+      if (now - lastKey < 0.04) return;
       lastKey = now;
-      ping(BRIGHT[5 + Math.floor(Math.random() * 5)], now, 0.014, 0.4);
-    },
-    scatter() {
-      const now = ctx.currentTime;
-      for (let i = 0; i < 18; i++) {
-        const f = BRIGHT[Math.floor(Math.random() * BRIGHT.length)];
-        ping(f, now + i * 0.065 + Math.random() * 0.05, 0.022 * (1 - i / 24), 0.6 + Math.random() * 0.9);
-      }
-      // a breath of wind carries them off
-      const whoosh = ctx.createBufferSource();
-      whoosh.buffer = airBuffer;
+      const tick = ctx.createBufferSource();
+      tick.buffer = white;
       const band = ctx.createBiquadFilter();
       band.type = 'bandpass';
-      band.Q.value = 1.2;
-      band.frequency.setValueAtTime(700, now);
-      band.frequency.exponentialRampToValueAtTime(3600, now + 1.4);
+      band.frequency.value = 3200 + Math.random() * 2400;
+      band.Q.value = 3;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.09, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
+      tick.connect(band).connect(g).connect(bus);
+      tick.start(now, Math.random() * 2);
+      tick.stop(now + 0.05);
+    },
+    pour() {
+      const now = ctx.currentTime;
+      const s = ctx.createBufferSource();
+      s.buffer = sandBuffer;
+      const band = ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = 4200;
+      band.Q.value = 0.7;
       const g = ctx.createGain();
       g.gain.setValueAtTime(0, now);
-      g.gain.linearRampToValueAtTime(0.09, now + 0.35);
+      g.gain.linearRampToValueAtTime(0.32, now + 0.35);
+      g.gain.linearRampToValueAtTime(0.18, now + 1.0);
       g.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
-      whoosh.connect(band).connect(g).connect(bus);
-      whoosh.start(now);
-      whoosh.stop(now + 1.9);
+      s.connect(band).connect(g).connect(bus);
+      s.start(now);
+      s.stop(now + 1.9);
     },
-    bell(index) {
+    ring(index, seconds) {
       const now = ctx.currentTime;
-      const base = BELLS[index % BELLS.length];
-      const out = ctx.createGain();
-      out.gain.value = 0.11;
-      out.connect(bus);
-      for (const [ratio, amp, decay] of [
-        [1, 1, 6],
-        [2, 0.4, 4],
-        [3.01, 0.15, 2.6],
-        [5.4, 0.05, 1.5],
-      ]) {
-        const o = ctx.createOscillator();
-        const g = ctx.createGain();
-        o.type = 'sine';
-        o.frequency.value = base * ratio;
-        g.gain.setValueAtTime(0, now);
-        g.gain.linearRampToValueAtTime(amp, now + 0.015);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + decay);
-        o.connect(g).connect(out);
-        o.start(now);
-        o.stop(now + decay + 0.1);
-      }
+      note(NOTES[index % NOTES.length], now, 0.06, 0.45, Math.max(0.2, seconds - 0.45), 3.2);
     },
-    warmth(p) {
-      padFilter.frequency.setTargetAtTime(480 + clamp(p) * 1400, ctx.currentTime, 2.5);
+    hum(index, level) {
+      const now = ctx.currentTime;
+      humOscs.forEach((o, i) => o.frequency.setTargetAtTime(NOTES[index % NOTES.length] * PARTIALS[i][0], now, 0.05));
+      humGain.gain.setTargetAtTime(clamp(level) * 0.05, now, 0.08);
+    },
+    sand(level) {
+      sandGain.gain.setTargetAtTime(clamp(level) * 0.22, ctx.currentTime, 0.12);
     },
     finale() {
       const now = ctx.currentTime;
-      [146.83, 220, 293.66, 369.99, 440, 587.33].forEach((f, i) => tone(f, now + i * 0.18, f > 400 ? 0.022 : 0.03, 1.8, 3.5, 7));
-      for (let i = 0; i < 26; i++) {
-        ping(BRIGHT[Math.floor(Math.random() * BRIGHT.length)], now + 0.6 + i * 0.16 + Math.random() * 0.1, 0.014, 1.2);
-      }
-      padFilter.frequency.setTargetAtTime(2200, now, 3);
+      NOTES.forEach((f, i) => note(f, now + i * 0.35, 0.035, 1.6, 3, 7));
+    },
+    shake() {
+      const now = ctx.currentTime;
+      const s = ctx.createBufferSource();
+      s.buffer = sandBuffer;
+      const high = ctx.createBiquadFilter();
+      high.type = 'highpass';
+      high.frequency.value = 1800;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(0.4, now + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 1.3);
+      s.connect(high).connect(g).connect(bus);
+      s.start(now);
+      s.stop(now + 1.4);
     },
     end() {
       const now = ctx.currentTime;
       master.gain.cancelScheduledValues(now);
       master.gain.setValueAtTime(master.gain.value, now);
-      master.gain.linearRampToValueAtTime(0, now + 1.2);
+      master.gain.linearRampToValueAtTime(0, now + 1);
       for (const s of sources) {
         try {
-          s.stop(now + 1.4);
+          s.stop(now + 1.2);
         } catch {
           // already stopped
         }
       }
-      window.setTimeout(() => master.disconnect(), 1600);
+      window.setTimeout(() => master.disconnect(), 1400);
     },
   };
 }

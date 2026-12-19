@@ -73,9 +73,9 @@ interface Script {
 }
 
 /** The sizes the words can take, largest first, as shares of the plate's side. */
-const TIERS = [0.15, 0.118, 0.092, 0.073, 0.058, 0.047];
+const TIERS = [0.132, 0.108, 0.088, 0.071, 0.058, 0.047];
 const LEADING = 1.24;
-const MARGIN = 0.09;
+const MARGIN = 0.11;
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, most: number): string[] {
   const lines: string[] = [];
@@ -440,7 +440,8 @@ export function plate(canvas: HTMLCanvasElement, cover = false, family = 'system
   /** Sand on its way into the letters, or back to where it lay. */
   function seek(dt: number) {
     if (!anyHeld) {
-      flow *= 0.9;
+      // down to nothing, not to ever smaller numbers: those are slow to make sound from
+      flow = flow < 0.002 ? 0 : flow * 0.9;
       return false;
     }
     const rate = 1 - Math.exp(-dt * 7.5);
@@ -914,6 +915,7 @@ export function soundscape(ctx: AudioContext): Soundscape {
   }
 
   let lastKey = 0;
+  let sandAt = 0;
   return {
     key() {
       const now = ctx.currentTime;
@@ -942,7 +944,13 @@ export function soundscape(ctx: AudioContext): Soundscape {
       humGain.gain.setTargetAtTime(clamp(level) * 0.05, now, 0.08);
     },
     sand(level) {
-      sandGain.gain.setTargetAtTime(clamp(level) * 0.22, ctx.currentTime, 0.12);
+      const now = ctx.currentTime;
+      const want = level < 0.004 ? 0 : clamp(level) * 0.22;
+      // nothing new to say: no new event, so they do not pile up over the minutes
+      if (want === sandAt) return;
+      sandAt = want;
+      sandGain.gain.cancelScheduledValues(now);
+      sandGain.gain.setTargetAtTime(want, now, 0.12);
     },
     finale() {
       const now = ctx.currentTime;

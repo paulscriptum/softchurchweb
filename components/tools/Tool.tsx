@@ -7,6 +7,7 @@ import { Godrays } from './Godrays';
 import { SmallThings } from './SmallThings';
 import { BeStill } from './BeStill';
 import { FirstSnow } from './FirstSnow';
+import { ThankYou } from './ThankYou';
 
 export function Tool({
   id,
@@ -23,5 +24,6 @@ export function Tool({
   if (id === 'small-things') return <SmallThings title={title} intro={intro} />;
   if (id === 'be-still') return <BeStill title={title} intro={intro} />;
   if (id === 'first-snow') return <FirstSnow title={title} intro={intro} />;
+  if (id === 'thank-you') return <ThankYou title={title} intro={intro} />;
   return <Godrays title={title} intro={intro} />;
 }

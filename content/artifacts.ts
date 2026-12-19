@@ -83,8 +83,8 @@ export const seedArtifacts: ArtifactRecord[] = [
     status: 'auto',
     tool: 'thank-you',
     description:
-      'a minute of thanks.\n\na steel plate covered in scattered sand. name one thing you are thankful for, in writing or out loud, and the plate sounds: the sand leaves what shakes and gathers where it is still. three thanks, three notes, three shapes. nothing is kept, here or anywhere: it stays in you.\n\nyou don\u2019t have to know who you are thanking. it is heard.',
-    draft: true,
+      'a minute of thanks.\n\na steel plate covered in scattered sand. on it, in sand: i\u2019m grateful for. you finish the sentence right there, and the sand gathers into your words. then the plate sounds: the words come apart, and the sand leaves what shakes and gathers where it is still. three thanks, three notes, three shapes. you can also say it out loud. nothing is kept, here or anywhere: it stays in you.\n\nyou don\u2019t have to know who you are thanking. it is heard.',
+    draft: false,
   },
   {
     id: 'melting-dot',

@@ -159,6 +159,15 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
       const height = view ? view.height : window.innerHeight;
       el.style.height = `${height}px`;
       el.style.top = `${view ? view.offsetTop : 0}px`;
+      if (isTouch()) {
+        // on a phone the plate keeps one size and one place, keyboard or not: high enough that
+        // the keyboard, which takes a little under half the screen, never covers it
+        const full = window.innerHeight;
+        const side = Math.floor(Math.max(150, Math.min(el.clientWidth - 32, full * 0.42, 540)));
+        el.style.setProperty('--plate', `${side}px`);
+        el.style.setProperty('--top', `${Math.max(44, Math.round(full * 0.06))}px`);
+        return;
+      }
       const below = 178;
       const side = Math.floor(Math.max(150, Math.min(el.clientWidth - 36, height - below - 64, 540)));
       el.style.setProperty('--plate', `${side}px`);

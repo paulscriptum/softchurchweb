@@ -608,7 +608,9 @@ export function plate(canvas: HTMLCanvasElement, cover = false, family = 'system
 
   measure();
   // dense enough to look like sand, never more than a phone can move sixty times a second
-  sow(Math.min(cover ? 26_000 : 42_000, Math.round(size * size * (cover ? 0.24 : 0.3))));
+  // a small plate has bigger grains for its size, so it gets fewer of them
+  const density = (cover ? 0.24 : 0.3) * Math.min(1, Math.max(0.55, size / 480));
+  sow(Math.min(cover ? 26_000 : 42_000, Math.round(size * size * density)));
 
   // a still picture for those who asked for less motion, and for the first frame of the cover
   function settle(step: number) {

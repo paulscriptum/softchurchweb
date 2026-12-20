@@ -349,7 +349,8 @@ export function ThankYou({ title, intro }: { title: string; intro: ReactNode }) 
             aria-modal="true"
             aria-label={title}
             className="fixed inset-x-0 top-0 z-[100] h-[100dvh] overflow-hidden"
-            style={{ background: TABLE, color: INK }}
+            // a phone's keyboard shrinks the room to the part still seen; the table carries on below it, so the page never shows through
+            style={{ background: TABLE, color: INK, boxShadow: `0 0 0 200vmax ${GROUND}` }}
           >
             <Grain />
 

@@ -21,6 +21,8 @@ const GIVEN = [
   { href: '/002', number: '002', title: 'quiet hour', line: '33 slow tracks for a sunday afternoon.' },
   { href: '/003', number: '003', title: 'seven small things', line: 'a week of small things to do, drawn at random.' },
   { href: '/004', number: '004', title: 'be still', line: 'a game where the light grows only while you do not move.' },
+  { href: '/005', number: '005', title: 'first snow', line: 'a small book of winter paintings. the last page is a snowflake you cut yourself.' },
+  { href: '/006', number: '006', title: 'thank you', line: 'a plate of sand, three thanks, nothing kept.' },
 ];
 
 const PICTURES = [
@@ -28,6 +30,8 @@ const PICTURES = [
   { href: '/objects/002/quiet-hour-site.jpg', label: 'quiet hour' },
   { href: '/objects/003/seven-small-things.jpg', label: 'seven small things' },
   { href: '/objects/004/be-still.jpg', label: 'be still' },
+  { href: '/objects/005/first-snow-book.jpg', label: 'first snow' },
+  { href: '/objects/006/thank-you-plate.jpg', label: 'thank you' },
 ];
 
 export default async function PressPage() {

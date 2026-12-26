@@ -12,10 +12,8 @@ import {
   TABLE,
   card,
   own,
-  pack,
   sway,
   tidy,
-  unpack,
   type Card,
   type Field,
   type Sway,
@@ -36,7 +34,12 @@ const CARD_SHADOW = { background: 'rgba(12,9,8,0.55)', boxShadow: '0 0 34px 16px
 /** The wish comes first: the first letter typed is already gold on the card. */
 const FIELDS: Field[] = ['wish', 'to', 'from'];
 
-type Step = Field | 'ready' | 'sent' | 'got';
+type Step = Field | 'ready' | 'sent';
+/** The finished card, made before it is asked for: a phone opens its share sheet only straight from a tap. */
+interface Made {
+  jpeg: File;
+  png: Blob | null;
+}
 
 /** The house's type, then the stand-in for letters it does not have. */
 function cardFamily(): string {
@@ -52,9 +55,8 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>('wish');
   const [wish, setWish] = useState<Wish>({ to: '', wish: STEM, from: '' });
-  /** a card that arrived by link, written by someone else */
-  const [got, setGot] = useState<Wish | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [done, setDone] = useState<'sent' | 'copied' | 'saved'>('sent');
+  const [made, setMade] = useState<Made | null>(null);
   const [note, setNote] = useState(false);
   /** the field has the keyboard */
   const [typing, setTyping] = useState(false);
@@ -74,22 +76,7 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
 
   const writing = step === 'to' || step === 'wish' || step === 'from';
   /** what the card shows now */
-  const shown: Wish = step === 'got' && got ? got : writing ? wish : { ...wish, to: wish.to.trim() || 'you', wish: wish.wish.trim(), from: wish.from.trim() };
-
-  // a card that came by link opens by itself
-  useEffect(() => {
-    const read = () => {
-      const arrived = unpack(window.location.hash);
-      if (!arrived) return;
-      setGot({ ...arrived, to: arrived.to || 'you' });
-      setStep('got');
-      setNote(false);
-      setOpen(true);
-    };
-    read();
-    window.addEventListener('hashchange', read);
-    return () => window.removeEventListener('hashchange', read);
-  }, []);
+  const shown: Wish = writing ? wish : { ...wish, to: wish.to.trim() || 'you', wish: wish.wish.trim(), from: wish.from.trim() };
 
   // the cover is a card too, swaying a little, with the light drifting over it
   useEffect(() => {
@@ -150,7 +137,24 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
     mine.current?.set(shown, writing ? (step as Field) : null);
     // `shown` is made anew on every render from these
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, step, wish.to, wish.wish, wish.from, got]);
+  }, [open, step, wish.to, wish.wish, wish.from]);
+
+  // once it is written the picture is made at once, so that it is there when it is sent
+  useEffect(() => {
+    if (!open || writing || made) return;
+    let gone = false;
+    void (async () => {
+      const printer = mine.current;
+      if (!printer) return;
+      await document.fonts?.ready;
+      const jpeg = new File([await printer.picture()], 'soft-church-007-card.jpg', { type: 'image/jpeg' });
+      const png = touch ? null : await printer.picture('image/png');
+      if (!gone) setMade({ jpeg, png });
+    })().catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, [open, writing, made, touch]);
 
   // nothing else on the page should move while the room is open
   useEffect(() => {
@@ -232,7 +236,7 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
     flushSync(() => {
       setWish({ to: '', wish: STEM, from: '' });
       setStep('wish');
-      setCopied(false);
+      setMade(null);
       setNote(false);
       setOpen(true);
     });
@@ -242,9 +246,7 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
   function close() {
     setOpen(false);
     setNote(false);
-    // a card that was read does not open again by itself
-    if (window.location.hash) history.replaceState(null, '', window.location.pathname + window.location.search);
-    setGot(null);
+    setMade(null);
     setStep('wish');
   }
 
@@ -319,7 +321,10 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
 
   function back() {
     if (step === 'ready' || step === 'sent') {
-      flushSync(() => setStep('wish'));
+      flushSync(() => {
+        setMade(null);
+        setStep('wish');
+      });
       write();
       return;
     }
@@ -328,51 +333,43 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
     write();
   }
 
-  function link(): string {
-    return `${window.location.origin}${window.location.pathname}#${pack(shown)}`;
-  }
-
+  /** A phone hands the picture to its own share sheet; from there it goes to a friend or into the photos. */
   async function send() {
-    const url = link();
-    const text = wish.to.trim() ? `${wish.to.trim()}, this is for you.` : 'this is for you.';
-    if (touch && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ text, url });
-        setStep('sent');
-      } catch {
-        // the sheet was closed: the card stays ready
-      }
+    if (!made) return;
+    if (!navigator.canShare?.({ files: [made.jpeg] })) {
+      save();
       return;
     }
     try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
+      await navigator.share({ files: [made.jpeg] });
+      setDone('sent');
+      setStep('sent');
     } catch {
-      setCopied(false);
-      window.prompt('copy the link', url);
+      // the sheet was closed: the card stays ready
     }
-    setStep('sent');
   }
 
-  async function keep() {
-    const made = mine.current;
-    if (!made) return;
+  async function copy() {
+    if (!made?.png) return;
     try {
-      const blob = await made.picture();
-      const name = 'soft-church-007-card.jpg';
-      const file = new File([blob], name, { type: 'image/jpeg' });
-      if (touch && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file] }).catch(() => undefined);
-        return;
-      }
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = name;
-      a.click();
-      window.setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': made.png })]);
+      setDone('copied');
+      setStep('sent');
     } catch {
-      // nothing to keep on this device
+      // this browser does not copy pictures
+      save();
     }
+  }
+
+  function save() {
+    if (!made) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(made.jpeg);
+    a.download = made.jpeg.name;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    setDone('saved');
+    setStep('sent');
   }
 
   const quiet = { opacity: 0.6 };
@@ -459,12 +456,20 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
                   <div className="flex flex-col items-center gap-3" style={{ animation: 'sc-card-in 1s ease both' }}>
                     <p className="text-nav tracking-wide">it is written. now send it on.</p>
                     <div className="flex flex-wrap justify-center gap-3">
-                      <button type="button" onClick={send} className="min-h-11 cursor-pointer rounded-full px-[22px] text-nav" style={pill}>
-                        {!touch ? 'copy the link' : theirs ? `send it to ${theirs}` : 'send it'}
+                      <button
+                        type="button"
+                        onClick={touch ? send : copy}
+                        disabled={!made}
+                        className="min-h-11 cursor-pointer rounded-full px-[22px] text-nav disabled:cursor-default disabled:opacity-40"
+                        style={pill}
+                      >
+                        {!touch ? 'copy the picture' : theirs ? `send it to ${theirs}` : 'send it'}
                       </button>
-                      <button type="button" onClick={keep} className={ghost}>
-                        save as a picture
-                      </button>
+                      {!touch && (
+                        <button type="button" onClick={save} disabled={!made} className={ghost}>
+                          save it
+                        </button>
+                      )}
                     </div>
                     <button type="button" onClick={back} className={`${under} text-meta`} style={quiet}>
                       change the words
@@ -475,39 +480,21 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
                 {step === 'sent' && (
                   <div className="flex flex-col items-center gap-3" style={{ animation: 'sc-card-in 1s ease both' }}>
                     <p role="status" className="text-[26px] leading-tight font-light">
-                      {copied ? 'the link is copied.' : 'sent.'}
+                      {done === 'copied' ? 'the picture is copied.' : done === 'saved' ? 'the picture is saved.' : 'sent.'}
                     </p>
                     <p className="text-base" style={{ opacity: 0.75 }}>
-                      {copied ? `paste it to ${theirs || 'them'}. only they need to see it.` : 'nothing was kept here. it is theirs now.'}
+                      {done === 'copied'
+                        ? `paste it to ${theirs || 'them'}.`
+                        : done === 'saved'
+                          ? `now send it to ${theirs || 'them'}.`
+                          : 'nothing was kept here. it is theirs now.'}
                     </p>
                     <div className="mt-1 flex flex-wrap justify-center gap-3">
                       <button type="button" onClick={begin} className="min-h-11 cursor-pointer rounded-full px-[22px] text-nav" style={pill}>
                         write another
                       </button>
-                      <button type="button" onClick={keep} className={ghost}>
-                        save as a picture
-                      </button>
-                    </div>
-                    <Source note={note} setNote={setNote} under={under} />
-                  </div>
-                )}
-
-                {step === 'got' && (
-                  <div className="flex flex-col items-center gap-3" style={{ animation: 'sc-card-in 1.6s ease 0.6s both' }}>
-                    <p className="text-nav tracking-wide">{shown.from ? `${shown.from} wrote this for you.` : 'someone wrote this for you.'}</p>
-                    <span className="text-meta" style={quiet}>
-                      {touch ? 'turn it with a finger: the light moves.' : 'take it and turn it: the light moves.'}
-                    </span>
-                    <div className="mt-1 flex flex-wrap justify-center gap-3">
-                      <button type="button" onClick={begin} className="min-h-11 cursor-pointer rounded-full px-[22px] text-nav" style={pill}>
-                        send one on
-                      </button>
-                      <button
-                        type="button"
-                        onClick={keep}
-                        className={ghost}
-                      >
-                        keep it as a picture
+                      <button type="button" onClick={touch ? send : save} disabled={!made} className={ghost}>
+                        {touch ? 'send it again' : 'save it'}
                       </button>
                     </div>
                     <Source note={note} setNote={setNote} under={under} />
@@ -538,7 +525,7 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
                 />
               )}
               <span id="send-it-on-kept" className="sr-only">
-                nothing you write is kept here. the words travel only inside the link you send.
+                nothing you write is kept here. the words live only in the picture you send.
               </span>
 
               {/* on a phone the question sits right above the keyboard */}
@@ -617,9 +604,9 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
           <p className="text-meta text-muted">how it goes</p>
           <p>
             think of one person. write one thing you wish them for the year that is coming, then their name. the words are pressed into the paper in
-            gold. you get a link: send it to them, and only to them.
+            gold. you get a picture of the card: send it to them, and only to them.
           </p>
-          <p>when they open it, the card is theirs. they can turn it with a finger, and the light moves on the gold. and they can write one for someone else.</p>
+          <p>nothing goes through us. the card is made on your own phone, and whoever gets one can write the next.</p>
         </div>
 
         <WitnessForm id="send-it-on-witness" />

@@ -1,12 +1,12 @@
 /**
  * Service 007 · send it on. A card with one wish on it, written for one person.
  * The wish is stamped in gold on thick paper; the light on the gold moves as the card is tilted.
- * The words travel inside the link itself: the house keeps nothing.
+ * It is sent as a picture, made on the writer's own device: the house keeps nothing.
  */
 
 export const SEND_IT_ON_ID = '007';
 export const SEND_IT_ON_META = 'a card · one wish, written for one person, and sent on';
-export const SEND_IT_ON_NOTE = 'free. no email asked. the words live only in the link you send: nothing is kept here.';
+export const SEND_IT_ON_NOTE = 'free. no email asked. the words live only in the picture you send: nothing is kept here.';
 export const SEND_IT_ON_OG = '/objects/007/og-card.jpg';
 
 /** How the wish begins. It is only a beginning: it can be written over, in any language. */
@@ -45,31 +45,6 @@ export function own(value: string): string {
   return rest.length <= 2 && /^[^\u0000-\u024f\u2000-\u206f]/.test(rest) ? rest : value;
 }
 
-/** The card's words as the tail of a link. */
-export function pack(wish: Wish): string {
-  const bytes = new TextEncoder().encode(JSON.stringify([wish.to.trim(), wish.wish.trim(), wish.from.trim()]));
-  let binary = '';
-  bytes.forEach((b) => (binary += String.fromCharCode(b)));
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-/** The words back out of a link. Anything that is not a card is nothing. */
-export function unpack(tail: string): Wish | null {
-  try {
-    const clean = tail.replace(/^#/, '').trim();
-    if (!clean || clean.length > 1200 || !/^[A-Za-z0-9_-]+$/.test(clean)) return null;
-    const binary = atob(clean.replace(/-/g, '+').replace(/_/g, '/'));
-    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-    const parsed: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-    if (!Array.isArray(parsed) || parsed.length !== 3 || parsed.some((p) => typeof p !== 'string')) return null;
-    const [to, wish, from] = parsed as string[];
-    const card = { to: tidy(to, LIMITS.to).trim(), wish: tidy(wish, LIMITS.wish).trim(), from: tidy(from, LIMITS.from).trim() };
-    return card.wish ? card : null;
-  } catch {
-    return null;
-  }
-}
-
 /* ---------- the card ---------- */
 
 export type Field = 'to' | 'wish' | 'from';
@@ -80,7 +55,7 @@ export interface Card {
   /** Where the light comes from, -1..1 on each side: a tilted phone, a moving hand. */
   light(x: number, y: number): void;
   /** The card as a picture, lying on its table. */
-  picture(): Promise<Blob>;
+  picture(type?: 'image/jpeg' | 'image/png'): Promise<Blob>;
   stop(): void;
 }
 
@@ -478,7 +453,7 @@ export function card(canvas: HTMLCanvasElement, family: string): Card {
       wantX = Math.max(-1, Math.min(1, x));
       wantY = Math.max(-1, Math.min(1, y));
     },
-    async picture() {
+    async picture(type = 'image/jpeg') {
       // the card, pressed once more at full size, laid on its table with its shadow
       const sheet = document.createElement('canvas');
       sheet.width = W;
@@ -508,9 +483,14 @@ export function card(canvas: HTMLCanvasElement, family: string): Card {
       ctx.shadowOffsetY = 34;
       ctx.drawImage(sheet, -W / 2, -H / 2);
       ctx.restore();
+      // on the table, quietly: where the one who gets it can write the next
+      ctx.fillStyle = 'rgba(244,239,229,0.5)';
+      ctx.font = `400 26px ${family}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('soft.church/007', out.width / 2, out.height - 48);
       again?.lose();
       return new Promise<Blob>((resolve, reject) =>
-        out.toBlob((b) => (b ? resolve(b) : reject(new Error('blob'))), 'image/jpeg', 0.93),
+        out.toBlob((b) => (b ? resolve(b) : reject(new Error('blob'))), type, 0.93),
       );
     },
     stop() {

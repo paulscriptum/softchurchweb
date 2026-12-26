@@ -98,7 +98,7 @@ export const seedArtifacts: ArtifactRecord[] = [
     tool: 'send-it-on',
     description:
       'a card for one person.\n\nthink of someone. write one thing you wish them for the year that is coming, and their name. the words are pressed into thick paper in gold, and the light moves over them when the card is turned. you get a picture of it: send it to them.\n\nnothing is kept here. the wish lives only in what you send. and whoever gets one can write the next.',
-    draft: true,
+    draft: false,
   },
   {
     id: 'melting-dot',

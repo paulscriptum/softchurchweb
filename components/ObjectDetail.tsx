@@ -18,6 +18,7 @@ import { SMALL_THINGS_META } from '@/lib/small-things';
 import { BE_STILL_META } from '@/lib/be-still';
 import { FIRST_SNOW_META } from '@/lib/first-snow';
 import { THANK_YOU_META } from '@/lib/thank-you';
+import { SEND_IT_ON_META } from '@/lib/send-it-on';
 import { CollectButton } from './CollectButton';
 import { Tool } from './tools/Tool';
 
@@ -107,7 +108,7 @@ export function ObjectDetail({
     <div className="flex flex-col gap-1.5">
       <span className="text-meta text-muted">{serviceLine(a)}</span>
       <h1 className="text-lead font-normal tracking-tight">{a.title}</h1>
-      <span className="text-meta text-muted">{a.tool === 'quiet-hour' ? QUIET_HOUR_META : a.tool === 'small-things' ? SMALL_THINGS_META : a.tool === 'be-still' ? BE_STILL_META : a.tool === 'first-snow' ? FIRST_SNOW_META : a.tool === 'thank-you' ? THANK_YOU_META : metaLine(a)}</span>
+      <span className="text-meta text-muted">{a.tool === 'quiet-hour' ? QUIET_HOUR_META : a.tool === 'small-things' ? SMALL_THINGS_META : a.tool === 'be-still' ? BE_STILL_META : a.tool === 'first-snow' ? FIRST_SNOW_META : a.tool === 'thank-you' ? THANK_YOU_META : a.tool === 'send-it-on' ? SEND_IT_ON_META : metaLine(a)}</span>
     </div>
   );
   const body =
@@ -144,7 +145,7 @@ export function ObjectDetail({
           title={a.title}
           now={now}
           intro={
-            a.tool === 'quiet-hour' || a.tool === 'small-things' || a.tool === 'be-still' || a.tool === 'first-snow' || a.tool === 'thank-you' ? (
+            a.tool === 'quiet-hour' || a.tool === 'small-things' || a.tool === 'be-still' || a.tool === 'first-snow' || a.tool === 'thank-you' || a.tool === 'send-it-on' ? (
               <>
                 {heading}
                 {body}

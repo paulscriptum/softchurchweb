@@ -17,11 +17,11 @@ const SITE_KEY = 'site.json';
  * in code waits in the admin's drafts until the keeper publishes it.
  */
 /** Objects released from code after waiting in the drafts. */
-const RELEASED = new Set(['004', '005', '006']);
+const RELEASED = new Set(['004', '005', '006', '007']);
 
 function catalog(stored: ArtifactRecord[] | undefined): ArtifactRecord[] {
   if (!stored?.length) return seedArtifacts;
-  // 004, 005 and 006 were kept as drafts first and then released from code: a saved draft must not hold them back.
+  // 004, 005, 006 and 007 were kept as drafts first and then released from code: a saved draft must not hold them back.
   stored = stored.filter((artifact) => !(artifact.draft && RELEASED.has(artifact.id)));
   const ids = new Set(stored.map((artifact) => artifact.id));
   const publishedServices = new Set(stored.filter((artifact) => !artifact.draft).map((artifact) => artifact.service));

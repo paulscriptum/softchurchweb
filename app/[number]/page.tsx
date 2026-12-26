@@ -20,6 +20,7 @@ import { SMALL_THINGS_ID } from '@/lib/small-things';
 import { BE_STILL_ID } from '@/lib/be-still';
 import { FIRST_SNOW_ID } from '@/lib/first-snow';
 import { THANK_YOU_ID } from '@/lib/thank-you';
+import { SEND_IT_ON_ID } from '@/lib/send-it-on';
 import { objectShareImage } from '@/lib/public-objects';
 import { MINUTE } from '@/lib/schedule';
 import { creativeWorkLd } from '@/lib/structured-data';
@@ -39,9 +40,9 @@ function canonicalUrl(record: Pick<ArtifactRecord, 'service'>): string {
 
 /**
  * Quiet hour opens on the minute. The site catalog is cached, and that cache was still
- * serving the waiting page after 15:33. This clock is read on the request, for 002 to 006.
+ * serving the waiting page after 15:33. This clock is read on the request, for 002 to 007.
  */
-const ON_THE_MINUTE = new Set([QUIET_HOUR_ID, SMALL_THINGS_ID, BE_STILL_ID, FIRST_SNOW_ID, THANK_YOU_ID]);
+const ON_THE_MINUTE = new Set([QUIET_HOUR_ID, SMALL_THINGS_ID, BE_STILL_ID, FIRST_SNOW_ID, THANK_YOU_ID, SEND_IT_ON_ID]);
 
 async function gateNow(record: ArtifactRecord, cached: number): Promise<number> {
   if (!ON_THE_MINUTE.has(record.id)) return cached;

@@ -9,7 +9,7 @@ export const STATUSES: Status[] = ['open', 'upcoming', 'kept', 'closed'];
 export const EDITIONS: Edition[] = [333, 33, 12, 3, 1];
 
 /** Instruments built into the site, made in code and run in the visitor's browser. */
-export const TOOLS = ['godrays', 'quiet-hour', 'small-things', 'be-still', 'first-snow', 'thank-you'] as const;
+export const TOOLS = ['godrays', 'quiet-hour', 'small-things', 'be-still', 'first-snow', 'thank-you', 'send-it-on'] as const;
 export type ToolId = (typeof TOOLS)[number];
 export const TOOL_LABELS: Record<ToolId, string> = {
   godrays: 'godrays · a wallpaper made of light, different for everyone',
@@ -18,6 +18,7 @@ export const TOOL_LABELS: Record<ToolId, string> = {
   'be-still': 'be still · a game you win by doing nothing',
   'first-snow': 'first snow · a small book of snow, and a snowflake to cut',
   'thank-you': 'thank you · three thanks that make a plate of sand sound, nothing kept',
+  'send-it-on': 'send it on · a card with one wish in gold, written for one person',
 };
 
 export interface Artifact {

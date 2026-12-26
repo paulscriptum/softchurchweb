@@ -92,12 +92,12 @@ export const seedArtifacts: ArtifactRecord[] = [
     kind: 'offering',
     type: 'object',
     title: 'send it on',
-    image: '/objects/007/send-it-on-card.jpg',
+    image: '/objects/007/send-it-on-tile.jpg',
     alt: 'a cream card on a dark table, with a wish stamped on it in gold',
     status: 'auto',
     tool: 'send-it-on',
     description:
-      'a card for one person.\n\nthink of someone. write their name, and one thing you wish them for the year that is coming. the words are pressed into thick paper in gold, and the light moves over them when the card is tilted. you get a link: send it to them.\n\nnothing is kept here. the wish lives only in what you send. and whoever gets one can write the next.',
+      'a card for one person.\n\nthink of someone. write one thing you wish them for the year that is coming, and their name. the words are pressed into thick paper in gold, and the light moves over them when the card is turned. you get a link: send it to them.\n\nnothing is kept here. the wish lives only in what you send. and whoever gets one can write the next.',
     draft: true,
   },
   {

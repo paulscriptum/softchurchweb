@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type ReactNode, type SyntheticEvent } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import {
   LIMITS,
@@ -11,11 +11,14 @@ import {
   STEM,
   TABLE,
   card,
+  own,
   pack,
+  sway,
   tidy,
   unpack,
   type Card,
   type Field,
+  type Sway,
   type Wish,
 } from '@/lib/send-it-on';
 import { WitnessForm } from '../WitnessForm';
@@ -28,8 +31,10 @@ const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 
 /** The dark table the card lies on, with evening light from the upper left. */
 const ROOM = `radial-gradient(120% 90% at 28% 14%, #453e38 0%, rgba(69,62,56,0) 62%), ${TABLE}`;
-const CARD_SHADOW = '14px 22px 46px rgba(0,0,0,0.5), 3px 5px 10px rgba(0,0,0,0.42)';
-const FIELDS: Field[] = ['to', 'wish', 'from'];
+/** The shadow lies on the table by itself, whole, so that a turned card uncovers no edge in it. */
+const CARD_SHADOW = { background: 'rgba(12,9,8,0.55)', boxShadow: '0 0 34px 16px rgba(12,9,8,0.55)', marginTop: 16, marginLeft: 10, marginRight: -10, marginBottom: -16 };
+/** The wish comes first: the first letter typed is already gold on the card. */
+const FIELDS: Field[] = ['wish', 'to', 'from'];
 
 type Step = Field | 'ready' | 'sent' | 'got';
 
@@ -45,15 +50,23 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
   const touch = useSyncExternalStore(noSubscribe, isTouch, () => false);
   const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
   const [open, setOpen] = useState(false);
-  const [step, setStep] = useState<Step>('to');
+  const [step, setStep] = useState<Step>('wish');
   const [wish, setWish] = useState<Wish>({ to: '', wish: STEM, from: '' });
   /** a card that arrived by link, written by someone else */
   const [got, setGot] = useState<Wish | null>(null);
   const [copied, setCopied] = useState(false);
   const [note, setNote] = useState(false);
+  /** the field has the keyboard */
+  const [typing, setTyping] = useState(false);
 
   const room = useRef<HTMLDivElement>(null);
   const tilt = useRef<HTMLDivElement>(null);
+  const shadeRef = useRef<HTMLDivElement>(null);
+  const coverTilt = useRef<HTMLSpanElement>(null);
+  const coverShade = useRef<HTMLSpanElement>(null);
+  const hand = useRef<Sway | null>(null);
+  const asked = useRef(false);
+  const grip = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
   const sheetRef = useRef<HTMLCanvasElement>(null);
   const coverRef = useRef<HTMLCanvasElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -78,45 +91,58 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
     return () => window.removeEventListener('hashchange', read);
   }, []);
 
-  // the cover is a card too, with the light drifting over it
+  // the cover is a card too, swaying a little, with the light drifting over it
   useEffect(() => {
-    if (open || !coverRef.current) return;
+    if (open || !coverRef.current || !coverTilt.current) return;
     const quiet = card(coverRef.current, cardFamily());
     quiet.set(SAMPLE);
-    const move = (e: PointerEvent) => quiet.light((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
+    const swing = sway(coverTilt.current, coverShade.current, quiet, -1.2);
+    const move = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') swing.lean((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
+    };
     window.addEventListener('pointermove', move, { passive: true });
     return () => {
       window.removeEventListener('pointermove', move);
+      swing.stop();
       quiet.stop();
     };
   }, [open]);
 
-  // the room's own card, and the light that follows the hand or the tilt of the phone
+  // the room's own card: it sways, leans to the hand or the tilt of the phone, and can be turned with a finger
   useEffect(() => {
-    if (!open || !sheetRef.current) return;
+    if (!open || !sheetRef.current || !tilt.current) return;
     const made = card(sheetRef.current, cardFamily());
+    const swing = sway(tilt.current, shadeRef.current, made);
     mine.current = made;
-    const lean = (x: number, y: number) => {
-      made.light(x, y);
-      if (tilt.current) tilt.current.style.transform = `perspective(1100px) rotateX(${(-y * 3.5).toFixed(2)}deg) rotateY(${(x * 4.5).toFixed(2)}deg)`;
-    };
+    hand.current = swing;
     const move = (e: PointerEvent) => {
-      if (e.pointerType === 'touch' && !e.isPrimary) return;
-      lean((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
+      if (e.pointerType === 'mouse') swing.lean((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
     };
+    // however the phone is held is level: only a change of the hand turns the card
+    let level: { gamma: number; beta: number } | null = null;
     const turn = (e: DeviceOrientationEvent) => {
       if (e.gamma == null || e.beta == null) return;
-      lean(Math.max(-1, Math.min(1, e.gamma / 28)), Math.max(-1, Math.min(1, (e.beta - 42) / 28)));
+      level ??= { gamma: e.gamma, beta: e.beta };
+      level.gamma += (e.gamma - level.gamma) * 0.006;
+      level.beta += (e.beta - level.beta) * 0.006;
+      swing.lean((e.gamma - level.gamma) / 18, (e.beta - level.beta) / 18);
     };
     window.addEventListener('pointermove', move, { passive: true });
     window.addEventListener('deviceorientation', turn);
     return () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('deviceorientation', turn);
+      swing.stop();
       made.stop();
       if (mine.current === made) mine.current = null;
+      if (hand.current === swing) hand.current = null;
     };
   }, [open]);
+
+  // the card keeps nearly still under the pen
+  useEffect(() => {
+    hand.current?.ease(writing ? 0.35 : 1);
+  }, [open, writing]);
 
   // the words lie on the card itself as they are written
   useEffect(() => {
@@ -153,8 +179,12 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
       let tall: number;
       let top: number;
       if (isTouch()) {
-        tall = writing ? full * 0.4 : Math.min(full * 0.6, (wide - 44) * 1.4);
+        // written on, the card is as wide as the phone, and the room looks at the line being written
+        tall = writing ? Math.min((wide - 40) * 1.4, full * 0.86) : Math.min(full * 0.6, (wide - 44) * 1.4);
+        const eye = (48 + full * 0.46) / 2;
         top = Math.max(48, Math.round(full * 0.06));
+        if (step === 'wish') top = Math.min(top, Math.round(eye - tall * 0.493));
+        if (step === 'from') top = Math.min(top, Math.round(eye - tall * 0.9));
       } else {
         tall = Math.min(height - 268, 660, (wide - 48) * 1.4);
         top = Math.max(56, Math.round((height - tall - 210) / 2));
@@ -173,7 +203,7 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
       view?.removeEventListener('scroll', fit);
       window.removeEventListener('resize', fit);
     };
-  }, [open, writing]);
+  }, [open, writing, step]);
 
   useEffect(() => {
     if (!open) return;
@@ -186,23 +216,27 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
      
   }, [open]);
 
-  /** A phone tells how it is held only after it is asked, inside a tap. */
+  /**
+   * A phone tells how it is held only after it is asked, inside a tap. It asks in a window of its own that
+   * takes the keyboard away, so never while someone is writing.
+   */
   function askTilt() {
+    if (asked.current) return;
+    asked.current = true;
     const ask = (DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined)?.requestPermission;
     if (typeof ask === 'function') void ask.call(DeviceOrientationEvent).catch(() => undefined);
   }
 
   function begin() {
-    askTilt();
     // the field has to take the focus inside this very tap, or a phone will not raise its keyboard
     flushSync(() => {
       setWish({ to: '', wish: STEM, from: '' });
-      setStep('to');
+      setStep('wish');
       setCopied(false);
       setNote(false);
       setOpen(true);
     });
-    field.current?.focus({ preventScroll: true });
+    write();
   }
 
   function close() {
@@ -211,20 +245,59 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
     // a card that was read does not open again by itself
     if (window.location.hash) history.replaceState(null, '', window.location.pathname + window.location.search);
     setGot(null);
-    setStep('to');
+    setStep('wish');
   }
 
   function type(e: ChangeEvent<HTMLInputElement>) {
     if (!writing) return;
     const key = step as Field;
-    setWish((w) => ({ ...w, [key]: tidy(e.target.value, LIMITS[key]) }));
+    const typed = key === 'wish' ? own(e.target.value) : e.target.value;
+    setWish((w) => ({ ...w, [key]: tidy(typed, LIMITS[key]) }));
   }
 
-  /** The words grow at their end: the card shows no place in the middle to write. */
-  function toEnd(e: SyntheticEvent<HTMLInputElement>) {
-    const el = e.currentTarget;
-    const end = el.value.length;
-    if (el.selectionStart !== end || el.selectionEnd !== end) el.setSelectionRange(end, end);
+  /**
+   * Brings the keyboard back, inside a tap. A phone can put its keyboard away and still call the field
+   * focused: then asking for the focus again does nothing, so the field lets go of it first.
+   */
+  function write() {
+    const el = field.current;
+    if (!el) return;
+    const view = window.visualViewport;
+    if (document.activeElement === el && isTouch() && view && view.height > window.innerHeight * 0.82) el.blur();
+    el.focus({ preventScroll: true });
+    // the words grow at their end: the card shows no place in the middle to write
+    el.setSelectionRange(el.value.length, el.value.length);
+  }
+
+  function take(e: ReactPointerEvent<HTMLDivElement>) {
+    if (!e.isPrimary || e.button > 0) return;
+    grip.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+
+  function turnIt(e: ReactPointerEvent<HTMLDivElement>) {
+    const g = grip.current;
+    if (!g || g.id !== e.pointerId) return;
+    const x = e.clientX - g.x;
+    const y = e.clientY - g.y;
+    if (!g.moved && Math.hypot(x, y) < 8) return;
+    g.moved = true;
+    hand.current?.hold({ x, y });
+  }
+
+  function letGo(e: ReactPointerEvent<HTMLDivElement>) {
+    if (grip.current?.id === e.pointerId) hand.current?.hold(null);
+  }
+
+  /** A tap, not a turn: the card gives a little, and goes on being written. */
+  function tap(e: ReactMouseEvent<HTMLDivElement>) {
+    const turned = grip.current?.moved;
+    grip.current = null;
+    if (turned) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    hand.current?.nudge(((e.clientX - box.left) / box.width) * 2 - 1, ((e.clientY - box.top) / box.height) * 2 - 1);
+    if (writing) write();
+    else askTilt();
   }
 
   const said = wish.wish.trim().length > 0 && wish.wish.trim() !== STEM.trim();
@@ -236,9 +309,10 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
     const at = FIELDS.indexOf(step as Field);
     if (at < FIELDS.length - 1) {
       setStep(FIELDS[at + 1]);
-      field.current?.focus({ preventScroll: true });
+      write();
     } else {
       field.current?.blur();
+      askTilt();
       setStep('ready');
     }
   }
@@ -246,12 +320,12 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
   function back() {
     if (step === 'ready' || step === 'sent') {
       flushSync(() => setStep('wish'));
-      field.current?.focus({ preventScroll: true });
+      write();
       return;
     }
     const at = FIELDS.indexOf(step as Field);
     if (at > 0) setStep(FIELDS[at - 1]);
-    field.current?.focus({ preventScroll: true });
+    write();
   }
 
   function link(): string {
@@ -306,13 +380,19 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
   const ghost = 'min-h-11 cursor-pointer rounded-full border border-current/30 px-[18px] text-nav';
   const under = 'min-h-9 cursor-pointer underline decoration-current/30 underline-offset-2';
   const ask =
-    step === 'to' ? 'who is it for?' : step === 'wish' ? 'what do you wish them?' : step === 'from' ? 'sign it.' : '';
-  const hint =
-    step === 'to'
-      ? 'write a name on the card.'
+    step === 'wish' ? 'what do you wish them?' : step === 'to' ? 'who is it for?' : step === 'from' ? 'sign it.' : '';
+  const full = writing && Array.from(wish[step as Field]).length >= LIMITS[step as Field];
+  const hint = full
+    ? 'the line is full.'
+    : touch && !typing
+      ? 'tap the card to go on writing.'
       : step === 'wish'
         ? 'finish the sentence, or write your own.'
-        : 'your name. or leave it unsigned.';
+        : step === 'to'
+          ? 'write their name.'
+          : 'your name, or leave it unsigned.';
+  const theirs = wish.to.trim();
+  const near = touch && writing;
 
   const roomLayer =
     open && mounted
@@ -326,67 +406,44 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
             // a phone's keyboard shrinks the room to the part still seen; the table carries on below it
             style={{ background: ROOM, color: PAPER, boxShadow: `0 0 0 200vmax ${TABLE}` }}
           >
-            <button type="button" onClick={close} className="absolute top-3 right-4 z-20 min-h-11 cursor-pointer px-2 text-meta opacity-60 hover:opacity-100">
+            <button type="button" onClick={close} className="absolute top-2 right-3 z-20 min-h-11 cursor-pointer rounded-full px-4 text-meta opacity-80 hover:opacity-100" style={near ? { background: 'rgba(43,39,35,0.82)' } : undefined}>
               close
             </button>
 
-            <form onSubmit={next} autoComplete="off" className="absolute inset-x-0 flex flex-col items-center" style={{ top: 'var(--top, 56px)' }}>
-              <div
-                ref={tilt}
-                className="relative"
-                style={{
-                  width: 'var(--wide, 300px)',
-                  height: 'var(--tall, 420px)',
-                  boxShadow: CARD_SHADOW,
-                  transition: 'width 0.5s ease, height 0.5s ease, transform 0.25s ease-out',
-                  willChange: 'transform',
-                }}
-              >
-                <canvas ref={sheetRef} aria-hidden="true" className="block h-full w-full" style={{ background: PAPER }} />
-                {/* the words are written here, on the card: the field itself is not seen, the card shows them */}
-                {writing && (
-                  <input
-                    ref={field}
-                    id="send-it-on-field"
-                    type="text"
-                    value={wish[step as Field]}
-                    onChange={type}
-                    onSelect={toEnd}
-                    maxLength={LIMITS[step as Field]}
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    enterKeyHint={step === 'from' ? 'done' : 'next'}
-                    aria-label={ask}
-                    aria-describedby="send-it-on-kept"
-                    className="absolute inset-0 block h-full w-full cursor-text border-0 bg-transparent text-center text-[16px] text-transparent outline-none"
-                    style={{ caretColor: 'transparent', opacity: 0 }}
-                  />
-                )}
+            <form onSubmit={next} autoComplete="off" className="absolute inset-0">
+              <div className="absolute inset-x-0 flex flex-col items-center" style={{ top: 'var(--top, 56px)', transition: 'top 0.6s cubic-bezier(0.3, 0, 0.2, 1)' }}>
+              <div className="relative" style={{ width: 'var(--wide, 300px)', height: 'var(--tall, 420px)', transition: 'width 0.5s ease, height 0.5s ease' }}>
+                <div ref={shadeRef} aria-hidden="true" className="absolute inset-[5%]" style={{ ...CARD_SHADOW, willChange: 'transform' }} />
+                <div
+                  ref={tilt}
+                  className={`absolute inset-0 touch-none select-none ${writing ? 'cursor-text' : 'cursor-grab active:cursor-grabbing'}`}
+                  style={{ willChange: 'transform', WebkitTapHighlightColor: 'transparent' }}
+                  onPointerDown={take}
+                  onPointerMove={turnIt}
+                  onPointerUp={letGo}
+                  onPointerCancel={letGo}
+                  // the field keeps the keyboard while the card is touched
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={tap}
+                >
+                  <canvas ref={sheetRef} aria-hidden="true" className="block h-full w-full" style={{ background: PAPER }} />
+                </div>
                 <p className="sr-only" aria-live="polite">
                   for {shown.to}. {shown.wish} {shown.from}
                 </p>
               </div>
 
-              <div className="relative mt-6 flex w-full flex-col items-center gap-2 px-4 text-center" style={{ minHeight: 170 }}>
-                {writing && (
+              <div className={near ? 'hidden' : 'relative mt-6 flex w-full flex-col items-center gap-2 px-4 text-center'} style={{ minHeight: 170 }}>
+                {writing && !near && (
                   <>
                     <label htmlFor="send-it-on-field" key={step} className="block text-nav tracking-wide" style={{ animation: 'sc-card-in 0.8s ease both' }}>
                       {ask}
                     </label>
-                    {/* a name is small on the card: what is being typed is shown here too, large enough to read */}
-                    {step !== 'wish' && wish[step as Field] ? (
-                      <span className="text-[20px] leading-7 font-light" aria-hidden="true">
-                        {wish[step as Field]}
-                      </span>
-                    ) : (
-                      <span className="text-meta leading-7" style={quiet}>
-                        {hint}
-                      </span>
-                    )}
+                    <span className="text-meta leading-7" style={quiet}>
+                      {hint}
+                    </span>
                     <div className="mt-1 flex items-center gap-4">
-                      {step !== 'to' && (
+                      {step !== 'wish' && (
                         <button type="button" onClick={back} className={`${under} text-meta`} style={quiet}>
                           back
                         </button>
@@ -395,9 +452,6 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
                         {step === 'from' ? 'done' : 'next'}
                       </button>
                     </div>
-                    <span id="send-it-on-kept" className="sr-only">
-                      nothing you write is kept here. the words travel only inside the link you send.
-                    </span>
                   </>
                 )}
 
@@ -406,7 +460,7 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
                     <p className="text-nav tracking-wide">it is written. now send it on.</p>
                     <div className="flex flex-wrap justify-center gap-3">
                       <button type="button" onClick={send} className="min-h-11 cursor-pointer rounded-full px-[22px] text-nav" style={pill}>
-                        {touch ? `send it to ${shown.to}` : 'copy the link'}
+                        {!touch ? 'copy the link' : theirs ? `send it to ${theirs}` : 'send it'}
                       </button>
                       <button type="button" onClick={keep} className={ghost}>
                         save as a picture
@@ -424,7 +478,7 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
                       {copied ? 'the link is copied.' : 'sent.'}
                     </p>
                     <p className="text-base" style={{ opacity: 0.75 }}>
-                      {copied ? `paste it to ${shown.to}. only they need to see it.` : 'nothing was kept here. it is theirs now.'}
+                      {copied ? `paste it to ${theirs || 'them'}. only they need to see it.` : 'nothing was kept here. it is theirs now.'}
                     </p>
                     <div className="mt-1 flex flex-wrap justify-center gap-3">
                       <button type="button" onClick={begin} className="min-h-11 cursor-pointer rounded-full px-[22px] text-nav" style={pill}>
@@ -442,7 +496,7 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
                   <div className="flex flex-col items-center gap-3" style={{ animation: 'sc-card-in 1.6s ease 0.6s both' }}>
                     <p className="text-nav tracking-wide">{shown.from ? `${shown.from} wrote this for you.` : 'someone wrote this for you.'}</p>
                     <span className="text-meta" style={quiet}>
-                      {touch ? 'tilt your phone: the light moves.' : 'move your hand: the light moves.'}
+                      {touch ? 'turn it with a finger: the light moves.' : 'take it and turn it: the light moves.'}
                     </span>
                     <div className="mt-1 flex flex-wrap justify-center gap-3">
                       <button type="button" onClick={begin} className="min-h-11 cursor-pointer rounded-full px-[22px] text-nav" style={pill}>
@@ -450,10 +504,7 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          askTilt();
-                          void keep();
-                        }}
+                        onClick={keep}
                         className={ghost}
                       >
                         keep it as a picture
@@ -463,6 +514,57 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
                   </div>
                 )}
               </div>
+              </div>
+
+              {/* the field itself is never seen: the card shows its words. it lies flat, where the eye is, and does not move with the card */}
+              {writing && (
+                <input
+                  ref={field}
+                  id="send-it-on-field"
+                  type="text"
+                  value={wish[step as Field]}
+                  onChange={type}
+                  onFocus={() => setTyping(true)}
+                  onBlur={() => setTyping(false)}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint={step === 'from' ? 'done' : 'next'}
+                  aria-label={ask}
+                  aria-describedby="send-it-on-kept"
+                  className="pointer-events-none absolute top-[120px] left-6 block h-8 w-40 border-0 bg-transparent text-[16px] outline-none"
+                  style={{ opacity: 0 }}
+                />
+              )}
+              <span id="send-it-on-kept" className="sr-only">
+                nothing you write is kept here. the words travel only inside the link you send.
+              </span>
+
+              {/* on a phone the question sits right above the keyboard */}
+              {near && (
+                <div
+                  className="absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-3 px-5 pt-3 pb-3"
+                  style={{ background: TABLE, boxShadow: '0 -10px 24px rgba(20,17,15,0.55)' }}
+                >
+                  <label htmlFor="send-it-on-field" className="flex min-w-0 flex-col text-left">
+                    <span className="text-nav">{ask}</span>
+                    <span className="text-meta" style={quiet}>
+                      {hint}
+                    </span>
+                  </label>
+                  <div className="flex shrink-0 items-center gap-4">
+                    {step !== 'wish' && (
+                      <button type="button" onClick={back} className={`${under} text-meta`} style={quiet}>
+                        back
+                      </button>
+                    )}
+                    <button type="submit" disabled={!canGo} className="min-h-11 cursor-pointer rounded-full px-[22px] text-nav disabled:cursor-default disabled:opacity-40" style={pill}>
+                      {step === 'from' ? 'done' : 'next'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </form>
           </div>,
           document.body,
@@ -483,11 +585,11 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
           className="group relative flex aspect-[3/4] w-full cursor-pointer items-center justify-center overflow-hidden"
           style={{ background: ROOM, color: PAPER }}
         >
-          <span
-            className="relative block w-[60%] -translate-y-[5%] -rotate-[1.2deg] transition-transform duration-700 group-hover:-translate-y-[7%] group-hover:rotate-0"
-            style={{ aspectRatio: '5 / 7', boxShadow: CARD_SHADOW }}
-          >
-            <canvas ref={coverRef} aria-hidden="true" className="block h-full w-full" style={{ background: PAPER }} />
+          <span className="relative block w-[60%] -translate-y-[5%]" style={{ aspectRatio: '5 / 7' }}>
+            <span ref={coverShade} className="absolute inset-[5%] block" style={CARD_SHADOW} />
+            <span ref={coverTilt} className="absolute inset-0 block" style={{ willChange: 'transform' }}>
+              <canvas ref={coverRef} aria-hidden="true" className="block h-full w-full" style={{ background: PAPER }} />
+            </span>
           </span>
           <span className="absolute inset-x-0 bottom-7 text-center text-nav opacity-60 transition-opacity group-hover:opacity-90">
             {touch ? 'tap to write one' : 'click to write one'}
@@ -514,10 +616,10 @@ export function SendItOn({ title, intro }: { title: string; intro: ReactNode }) 
         <div className="flex flex-col gap-3 border-t border-line pt-5 text-base text-body">
           <p className="text-meta text-muted">how it goes</p>
           <p>
-            think of one person. write their name on the card, then one thing you wish them for the year that is coming. the words are pressed into
-            the paper in gold. you get a link: send it to them, and only to them.
+            think of one person. write one thing you wish them for the year that is coming, then their name. the words are pressed into the paper in
+            gold. you get a link: send it to them, and only to them.
           </p>
-          <p>when they open it, the card is theirs. the light on the gold moves as they tilt their phone. and they can write one for someone else.</p>
+          <p>when they open it, the card is theirs. they can turn it with a finger, and the light moves on the gold. and they can write one for someone else.</p>
         </div>
 
         <WitnessForm id="send-it-on-witness" />

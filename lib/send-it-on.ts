@@ -12,7 +12,7 @@ export const SEND_IT_ON_OG = '/objects/007/og-card.jpg';
 /** How the wish begins. It is only a beginning: it can be written over, in any language. */
 export const STEM = 'i wish you ';
 /** The longest each line can be. */
-export const LIMITS = { to: 22, wish: 84, from: 22 } as const;
+export const LIMITS = { to: 28, wish: 140, from: 28 } as const;
 
 /** Where the practice comes from, for the one who asks. */
 export const SOURCE = { reference: 'numbers 6:24', verse: 'the lord bless thee, and keep thee.' } as const;
@@ -36,6 +36,13 @@ export function tidy(value: string, most: number): string {
   return Array.from(value.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' '))
     .slice(0, most)
     .join('');
+}
+
+/** Someone who starts in another alphabet right after the untouched beginning does not want the beginning. */
+export function own(value: string): string {
+  if (!value.startsWith(STEM)) return value;
+  const rest = value.slice(STEM.length);
+  return rest.length <= 2 && /^[^\u0000-\u024f\u2000-\u206f]/.test(rest) ? rest : value;
 }
 
 /** The card's words as the tail of a link. */
@@ -82,6 +89,8 @@ const W = 1000;
 const H = 1400;
 const EDGE = 96;
 const SMALL = 40;
+/** A name while it is being written: large enough to read on a phone. */
+const NEAR = 76;
 /** The wish's sizes, largest first. */
 const SIZES = [128, 114, 100, 88, 77, 67, 58, 50];
 const LEADING = 1.2;
@@ -110,11 +119,18 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, most: number): string
   return lines;
 }
 
+/** How near each name is to the eye, 0..1: the one being written comes closer. */
+interface Near {
+  to: number;
+  from: number;
+}
+const FAR: Near = { to: 0, from: 0 };
+
 /**
  * The card's words as a picture the light can read: red where the gold lies, green where the ink is.
  * `k` is how many pixels one unit of the sheet takes.
  */
-function words(ctx: CanvasRenderingContext2D, k: number, family: string, wish: Wish, writing: Field | null, lit: boolean) {
+function words(ctx: CanvasRenderingContext2D, k: number, family: string, wish: Wish, writing: Field | null, lit: boolean, near: Near) {
   const font = (px: number) => `400 ${px * k}px ${family}`;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = 'source-over';
@@ -129,14 +145,32 @@ function words(ctx: CanvasRenderingContext2D, k: number, family: string, wish: W
   };
 
   // ink: who it is for, who it is from, the house
-  ctx.fillStyle = '#0f0';
-  ctx.font = font(SMALL);
   ctx.textAlign = 'left';
-  const to = `for ${wish.to}`;
-  ctx.fillText(to, EDGE * k, 120 * k);
-  if (writing === 'to') caret(EDGE * k + ctx.measureText(to).width, 120, SMALL);
-  ctx.fillText(wish.from, EDGE * k, (H - 104) * k);
-  if (writing === 'from') caret(EDGE * k + ctx.measureText(wish.from).width, H - 104, SMALL);
+  const name = (text: string, ghost: string, close: number, most: number, baseline: number, here: boolean) => {
+    let size = SMALL + (NEAR - SMALL) * close;
+    ctx.font = font(size);
+    const full = ctx.measureText(text || ghost).width / k;
+    if (full > most) {
+      size *= most / full;
+      ctx.font = font(size);
+    }
+    ctx.fillStyle = '#0f0';
+    ctx.fillText(text, EDGE * k, baseline * k);
+    const end = EDGE * k + ctx.measureText(text).width;
+    if (here) caret(end, baseline, size);
+    // what belongs here, faint, until the first letter
+    if (here && ghost) {
+      ctx.fillStyle = '#050';
+      ctx.fillText(ghost, end + size * 0.12 * k, baseline * k);
+    }
+  };
+  if (wish.to || writing === 'to')
+    name(`for ${wish.to}`, wish.to ? '' : 'their name', near.to, W - EDGE * 2, 120 + near.to * 24, writing === 'to');
+  if (wish.from || writing === 'from')
+    name(wish.from, wish.from ? '' : 'your name', near.from, W - EDGE * 2 - 240 * (1 - near.from), H - 104, writing === 'from');
+  // the house steps back while someone signs
+  ctx.fillStyle = `rgb(0,${Math.round(255 * (1 - near.from))},0)`;
+  ctx.font = font(SMALL);
   ctx.textAlign = 'right';
   ctx.fillText('soft\u00b7church', (W - EDGE) * k, (H - 104) * k);
 
@@ -150,8 +184,8 @@ function words(ctx: CanvasRenderingContext2D, k: number, family: string, wish: W
     size = tried;
     ctx.font = font(size);
     lines = wrap(ctx, wish.wish, most);
-    // no more than four lines while a smaller size can still be tried: a wish cut into many short lines reads badly
-    if (lines.length <= 4 && lines.length * size * LEADING <= ROOM) break;
+    // few lines while a smaller size can still be tried: a wish cut into many short lines reads badly
+    if (lines.length <= (size >= 88 ? 4 : size >= 77 ? 5 : 7) && lines.length * size * LEADING <= ROOM) break;
   }
   const top = MIDDLE - (lines.length * size * LEADING) / 2 + size * 0.86;
   lines.forEach((line, i) => {
@@ -246,7 +280,7 @@ void main() {
 
 interface Press {
   canvas: HTMLCanvasElement;
-  draw(wish: Wish, writing: Field | null, lit: boolean, lx: number, ly: number): void;
+  draw(wish: Wish, writing: Field | null, lit: boolean, near: Near, lx: number, ly: number): void;
   resize(width: number, height: number): void;
   /** The words must be set again, e.g. in a type that has only now arrived. */
   forget(): void;
@@ -305,11 +339,11 @@ function press(canvas: HTMLCanvasElement, family: string): Press | null {
       sheet.height = height;
       printed = '';
     },
-    draw(wish, writing, lit, lx, ly) {
-      const key = `${canvas.width}|${wish.to}|${wish.wish}|${wish.from}|${writing}|${lit}`;
+    draw(wish, writing, lit, near, lx, ly) {
+      const key = [canvas.width, wish.to, wish.wish, wish.from, writing, lit, near.to.toFixed(3), near.from.toFixed(3)].join('|');
       if (key !== printed) {
         printed = key;
-        words(ctx, canvas.width / W, family, wish, writing, lit);
+        words(ctx, canvas.width / W, family, wish, writing, lit, near);
         gl.bindTexture(gl.TEXTURE_2D, texture);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
       }
@@ -328,7 +362,7 @@ function press(canvas: HTMLCanvasElement, family: string): Press | null {
 }
 
 /** A card for a browser that cannot press one: the same words, flat. */
-function flat(canvas: HTMLCanvasElement, family: string, wish: Wish, writing: Field | null, lit: boolean) {
+function flat(canvas: HTMLCanvasElement, family: string, wish: Wish, writing: Field | null, lit: boolean, near: Near) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const mask = document.createElement('canvas');
@@ -336,7 +370,7 @@ function flat(canvas: HTMLCanvasElement, family: string, wish: Wish, writing: Fi
   mask.height = canvas.height;
   const m = mask.getContext('2d');
   if (!m) return;
-  words(m, canvas.width / W, family, wish, writing, lit);
+  words(m, canvas.width / W, family, wish, writing, lit, near);
   const data = m.getImageData(0, 0, mask.width, mask.height);
   const d = data.data;
   for (let i = 0; i < d.length; i += 4) {
@@ -365,14 +399,16 @@ export function card(canvas: HTMLCanvasElement, family: string): Card {
   let lx = 0;
   let ly = 0;
   let lit = true;
+  const near: Near = { to: 0, from: 0 };
   let dirty = true;
   let frame = 0;
   let stopped = false;
 
   function measure() {
-    const box = canvas.getBoundingClientRect();
+    // its size as laid out: the card may be turned
+    const across = canvas.clientWidth;
     const dpr = Math.min(2.5, window.devicePixelRatio || 1);
-    const width = Math.max(120, Math.round(box.width * dpr));
+    const width = Math.max(120, Math.round(across * dpr));
     const height = Math.round((width * H) / W);
     if (printer) printer.resize(width, height);
     else if (canvas.width !== width) {
@@ -397,9 +433,15 @@ export function card(canvas: HTMLCanvasElement, family: string): Card {
       lit = blink;
       dirty = true;
     }
+    for (const at of ['to', 'from'] as const) {
+      const want = writing === at ? 1 : 0;
+      if (near[at] === want) continue;
+      near[at] = calm || Math.abs(want - near[at]) < 0.004 ? want : near[at] + (want - near[at]) * 0.14;
+      dirty = true;
+    }
     if (moved || dirty) {
-      if (printer) printer.draw(wish, writing, lit, lx, ly);
-      else flat(canvas, family, wish, writing, lit);
+      if (printer) printer.draw(wish, writing, lit, near, lx, ly);
+      else flat(canvas, family, wish, writing, lit, near);
       dirty = false;
     }
     frame = requestAnimationFrame(tick);
@@ -443,8 +485,8 @@ export function card(canvas: HTMLCanvasElement, family: string): Card {
       sheet.height = H;
       const again = press(sheet, family);
       again?.resize(W, H);
-      if (again) again.draw(wish, null, false, 0.05, 0);
-      else flat(sheet, family, wish, null, false);
+      if (again) again.draw(wish, null, false, FAR, 0.05, 0);
+      else flat(sheet, family, wish, null, false, FAR);
       const out = document.createElement('canvas');
       out.width = 1240;
       out.height = 1700;
@@ -476,6 +518,93 @@ export function card(canvas: HTMLCanvasElement, family: string): Card {
       cancelAnimationFrame(frame);
       observer.disconnect();
       // the press is left to the browser to clear away: the same canvas may be given a new card
+    },
+  };
+}
+
+/* ---------- the card in the hand ---------- */
+
+export interface Sway {
+  /** Where the card leans, -1..1 on each side: the tilt of the phone, a hand passing over. */
+  lean(x: number, y: number): void;
+  /** A finger holds the card and has moved this far, in pixels. Nothing: the finger let go. */
+  hold(by: { x: number; y: number } | null): void;
+  /** A touch at this place on the card, -1..1 from its middle: the card gives there, and swings back. */
+  nudge(x: number, y: number): void;
+  /** How much the card moves by itself, 0..1. */
+  ease(much: number): void;
+  stop(): void;
+}
+
+/** The furthest a finger can turn the card, in degrees. */
+const TURN = 30;
+
+/**
+ * Lets the card in `el` hang lightly: it sways by itself, turns under a finger and swings back when
+ * it is let go. The light on `made` and the shadow in `shade` move with it.
+ */
+export function sway(el: HTMLElement, shade: HTMLElement | null, made: Card, rest = 0): Sway {
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // turned about the upright, about the level, and in its own plane
+  const at = [0, 0, rest];
+  // it arrives with a small swing
+  const speed = calm ? [0, 0, 0] : [34, -16, 5];
+  let leanX = 0;
+  let leanY = 0;
+  let held: { x: number; y: number } | null = null;
+  let much = 1;
+  let own = 1;
+  let last = performance.now();
+  let frame = 0;
+  // the further it is turned, the harder it goes
+  const soft = (px: number) => TURN * Math.tanh((px * 0.2) / TURN);
+
+  function tick(t: number) {
+    const dt = Math.min(0.04, Math.max(0, (t - last) / 1000)) / 2;
+    last = t;
+    own += (much - own) * 0.04;
+    const drift = calm ? 0 : own;
+    const want = held
+      ? [soft(held.x), -soft(held.y), rest + soft(held.x) * 0.08]
+      : [
+          leanX * 8 + Math.sin(t / 1500) * 3.4 * drift,
+          -leanY * 6 + Math.sin(t / 2100 + 1) * 2.4 * drift,
+          rest + Math.sin(t / 1900 + 2) * 0.8 * drift,
+        ];
+    const pull = held ? 210 : 46;
+    const drag = held ? 24 : calm ? 14 : 4.2;
+    for (let n = 0; n < 2; n++) {
+      for (let i = 0; i < 3; i++) {
+        speed[i] += ((want[i] - at[i]) * pull - speed[i] * drag) * dt;
+        at[i] += speed[i] * dt;
+      }
+    }
+    const [ry, rx, rz] = at;
+    el.style.transform = `perspective(1000px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg)`;
+    if (shade) shade.style.transform = `translate(${(-ry * 0.9).toFixed(1)}px, ${(rx * 0.7).toFixed(1)}px) rotate(${rz.toFixed(2)}deg)`;
+    made.light(ry / 15, -rx / 13);
+    frame = requestAnimationFrame(tick);
+  }
+  frame = requestAnimationFrame(tick);
+
+  return {
+    lean(x, y) {
+      leanX = Math.max(-1, Math.min(1, x));
+      leanY = Math.max(-1, Math.min(1, y));
+    },
+    hold(by) {
+      held = by;
+    },
+    nudge(x, y) {
+      if (calm) return;
+      speed[0] += x * 70;
+      speed[1] -= y * 55;
+    },
+    ease(next) {
+      much = next;
+    },
+    stop() {
+      cancelAnimationFrame(frame);
     },
   };
 }

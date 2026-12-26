@@ -4,6 +4,7 @@ import { BE_STILL_ID, BE_STILL_OG } from './be-still';
 import { FIRST_SNOW_ID, FIRST_SNOW_OG } from './first-snow';
 import { QUIET_HOUR_ID, QUIET_HOUR_OG } from './quiet-hour';
 import { SMALL_THINGS_ID, SMALL_THINGS_OG } from './small-things';
+import { SEND_IT_ON_ID, SEND_IT_ON_OG } from './send-it-on';
 import { THANK_YOU_ID, THANK_YOU_OG } from './thank-you';
 
 /**
@@ -28,6 +29,7 @@ export function objectShareImage(record: ArtifactRecord): { url: string; width: 
     [BE_STILL_ID]: BE_STILL_OG,
     [FIRST_SNOW_ID]: FIRST_SNOW_OG,
     [THANK_YOU_ID]: THANK_YOU_OG,
+    [SEND_IT_ON_ID]: SEND_IT_ON_OG,
   };
   if (wide[record.id]) return { url: wide[record.id], width: 1200, height: 630 };
   if (record.image) return { url: record.image, width: 600, height: 1300 };

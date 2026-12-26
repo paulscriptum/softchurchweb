@@ -4,7 +4,7 @@ import { SiteAnalytics } from '@/components/SiteAnalytics';
 import { ViaMemory } from '@/components/ViaMemory';
 import { SoundProvider } from '@/components/Sound';
 import { ThemeScript } from '@/components/ThemeScript';
-import { brandFont } from './fonts';
+import { brandFont, cyrillicFont } from './fonts';
 import './globals.css';
 
 const DEFAULT_TITLE = `${SITE_NAME} · a quiet house for given things`;
@@ -57,7 +57,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="en" data-theme="light" className={brandFont.variable} suppressHydrationWarning>
+    <html lang="en" data-theme="light" className={`${brandFont.variable} ${cyrillicFont.variable}`} suppressHydrationWarning>
       <head>
         <ThemeScript />
         <link rel="alternate" type="text/plain" title="soft.church for language models" href="/llms.txt" />
